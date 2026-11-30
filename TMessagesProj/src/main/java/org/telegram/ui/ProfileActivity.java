@@ -5278,7 +5278,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             @Override
             protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
                 // the selection of the media hides the profile's titles, the buttons under them stay
-                if (headerTitlesAlpha < 1f && child != actionsView && child != musicView && child != balanceView) {
+                if (headerTitlesAlpha < 1f && child != actionsView && child != musicView) {
                     if (headerTitlesAlpha <= 0f) {
                         return false;
                     }

@@ -60,7 +60,6 @@ import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.ChatActivity;
-import org.telegram.ui.Gifts.OnchainOfferSheet;
 import org.telegram.ui.Components.AlertsCreator;
 import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.BottomSheetWithRecyclerListView;
@@ -86,11 +85,19 @@ import org.telegram.ui.TON.TONIntroActivity;
 import java.util.ArrayList;
 
 /**
- * "Offer to Buy" for an off-chain gift: Stars or Grams through Telegram. Laid out like the on-chain one
- * ({@link OnchainOfferSheet}): a gray sheet with the Stars/Grams tabs, a card with the amount, an Offer Duration row
+ * "Offer to Buy" for an off-chain gift: Stars or Grams through Telegram.
+ * A gray sheet with the Stars/Grams tabs, a card with the amount, an Offer Duration row
  * with its glass menu, hints under them and the balance pill above the sheet.
  */
 public class GiftOfferSheet extends BottomSheet {
+
+    private static LinearLayout offerCard(Context context, Theme.ResourcesProvider resourcesProvider) {
+        final LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        ThemeBind.fillBackground(card, Theme.createRoundRectDrawable(dp(16), Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider)),
+            ThemeBind.of(Theme.key_windowBackgroundWhite), resourcesProvider);
+        return card;
+    }
 
     private final BalanceCloud balanceCloud;
     private final TL_stars.TL_starGiftUnique giftUnique;
@@ -213,7 +220,7 @@ public class GiftOfferSheet extends BottomSheet {
 
         /* Stars / Grams to offer */
 
-        final LinearLayout amountCard = OnchainOfferSheet.card(context, resourcesProvider);
+        final LinearLayout amountCard = offerCard(context, resourcesProvider);
         layout.addView(amountCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 12, 0, 12, 0));
 
         amountTitle = new TextView(context);
@@ -259,7 +266,7 @@ public class GiftOfferSheet extends BottomSheet {
 
         /* Offer Duration */
 
-        final LinearLayout durationCard = OnchainOfferSheet.card(context, resourcesProvider);
+        final LinearLayout durationCard = offerCard(context, resourcesProvider);
         durationCard.setOrientation(LinearLayout.HORIZONTAL);
         durationCard.setGravity(Gravity.CENTER_VERTICAL);
         layout.addView(durationCard, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 12, 20, 12, 0));
