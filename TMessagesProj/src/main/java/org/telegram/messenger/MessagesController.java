@@ -1771,6 +1771,7 @@ public class MessagesController extends BaseController implements NotificationCe
         getMessagesStorage();
         OpengramGhostReads.load(currentAccount);
         OpengramContentFilter.preload(currentAccount);
+        OpengramRemoteDeletion.preload(currentAccount);
         getLocationController();
         AndroidUtilities.runOnUIThread(() -> {
             MessagesController messagesController = getMessagesController();

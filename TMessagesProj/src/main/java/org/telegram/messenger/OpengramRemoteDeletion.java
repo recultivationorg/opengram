@@ -1,6 +1,7 @@
 package org.telegram.messenger;
 
 import android.content.Context;
+import android.os.Looper;
 
 import androidx.collection.LongSparseArray;
 
@@ -16,6 +17,7 @@ public final class OpengramRemoteDeletion {
     private static final String FILE_PREFIX = "opengram-deletions-";
     private static final String FILE_SUFFIX = ".bin";
     private static final Object lock = new Object();
+    private static final Object writeLock = new Object();
     private static final State[] states = new State[UserConfig.MAX_ACCOUNT_COUNT];
     static File directoryOverride;
     static Hook hook;
@@ -85,8 +87,7 @@ public final class OpengramRemoteDeletion {
         if (clientUserId <= 0) {
             return false;
         }
-        synchronized (lock) {
-            State state = stateLocked(account);
+        synchronized (writeLock) {
             File target = file(clientUserId);
             Snapshot existing = readRecords(target, clientUserId, sealerFor(clientUserId, OpengramSnapshotFile.MODE_STRONGBOX));
             if (existing.status == OpengramSnapshotFile.Status.OK) {
@@ -98,14 +99,20 @@ public final class OpengramRemoteDeletion {
                         return false;
                     }
                 }
-                adopt(state, clientUserId, mode, existing.records, false);
+                synchronized (lock) {
+                    adopt(stateLocked(account), clientUserId, mode, existing.records, false);
+                }
                 setPreference(account, true, mode);
             } else if (existing.status != OpengramSnapshotFile.Status.MISSING) {
                 OpengramSnapshotFile.delete(target);
-                state.loaded = false;
-                state.error = false;
-                state.records.clear();
-                state.clientUserId = clientUserId;
+                synchronized (lock) {
+                    State state = stateLocked(account);
+                    state.loaded = false;
+                    state.error = false;
+                    state.records.clear();
+                    state.clientUserId = clientUserId;
+                    state.generation++;
+                }
                 return false;
             } else {
                 if (!strongBoxReady(clientUserId, mode)) {
@@ -114,7 +121,9 @@ public final class OpengramRemoteDeletion {
                 if (!writeRecords(target, mode, clientUserId, Collections.<String>emptyList(), sealerFor(clientUserId, mode))) {
                     return false;
                 }
-                adopt(state, clientUserId, mode, Collections.<String>emptyList(), false);
+                synchronized (lock) {
+                    adopt(stateLocked(account), clientUserId, mode, Collections.<String>emptyList(), false);
+                }
                 setPreference(account, true, mode);
             }
         }
@@ -136,8 +145,10 @@ public final class OpengramRemoteDeletion {
         if (!validAccount(account)) {
             return kept;
         }
+        if (!loadSnapshot(account)) {
+            return kept;
+        }
         synchronized (lock) {
-            ensureLoadedLocked(account);
             State state = stateLocked(account);
             if (state.error) {
                 return kept;
@@ -201,18 +212,21 @@ public final class OpengramRemoteDeletion {
         }
         long clientUserId = clientUserId(account);
         setPreference(account, false, 0);
-        synchronized (lock) {
-            State state = stateLocked(account);
-            state.loaded = true;
-            state.error = false;
-            state.clientUserId = clientUserId;
-            state.mode = 0;
-            state.records.clear();
-        }
-        if (clientUserId > 0) {
-            OpengramSnapshotFile.delete(file(clientUserId));
-            if (hook == null) {
-                OpengramStrongBox.forDeletions(clientUserId).deleteKey();
+        synchronized (writeLock) {
+            synchronized (lock) {
+                State state = stateLocked(account);
+                state.loaded = true;
+                state.error = false;
+                state.clientUserId = clientUserId;
+                state.mode = 0;
+                state.records.clear();
+                state.generation++;
+            }
+            if (clientUserId > 0) {
+                OpengramSnapshotFile.delete(file(clientUserId));
+                if (hook == null) {
+                    OpengramStrongBox.forDeletions(clientUserId).deleteKey();
+                }
             }
         }
         notifyMarked(account);
@@ -222,20 +236,26 @@ public final class OpengramRemoteDeletion {
         if (!validAccount(account)) {
             return;
         }
-        synchronized (lock) {
-            State state = stateLocked(account);
-            UserConfig config = UserConfig.getInstance(account);
-            long clientUserId = config.getClientUserId();
-            File target = file(clientUserId);
-            state.loaded = true;
-            state.error = false;
-            state.clientUserId = clientUserId;
-            state.records.clear();
-            if (target != null && target.exists() && !OpengramSnapshotFile.delete(target)) {
-                int mode = state.mode;
+        synchronized (writeLock) {
+            long clientUserId;
+            int mode;
+            File target;
+            synchronized (lock) {
+                State state = stateLocked(account);
+                UserConfig config = UserConfig.getInstance(account);
+                clientUserId = config.getClientUserId();
+                target = file(clientUserId);
+                mode = state.mode;
                 if (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT) {
                     mode = config.remoteDeletionMode == OpengramSnapshotFile.MODE_PLAINTEXT ? OpengramSnapshotFile.MODE_PLAINTEXT : OpengramSnapshotFile.MODE_STRONGBOX;
                 }
+                state.loaded = true;
+                state.error = false;
+                state.clientUserId = clientUserId;
+                state.records.clear();
+                state.generation++;
+            }
+            if (target != null && target.exists() && !OpengramSnapshotFile.delete(target)) {
                 OpengramSnapshotFile.Sealer sealer = mode == OpengramSnapshotFile.MODE_STRONGBOX ? OpengramStrongBox.forDeletions(clientUserId) : null;
                 writeRecords(target, mode, clientUserId, Collections.<String>emptyList(), sealer);
             }
@@ -342,11 +362,7 @@ public final class OpengramRemoteDeletion {
         if (!keeps(account) || dialogId == 0 || messageId == 0) {
             return false;
         }
-        synchronized (lock) {
-            ensureLoadedLocked(account);
-            State state = stateLocked(account);
-            return !state.error && state.records.contains(messageRecord(dialogId, messageId));
-        }
+        return containsRecord(account, messageRecord(dialogId, messageId));
     }
 
     public static boolean isMarked(int account, MessageObject message) {
@@ -364,8 +380,10 @@ public final class OpengramRemoteDeletion {
         if (!keeps(account) || randomId == 0) {
             return false;
         }
+        if (!loadSnapshot(account)) {
+            return false;
+        }
         synchronized (lock) {
-            ensureLoadedLocked(account);
             State state = stateLocked(account);
             if (state.error) {
                 return false;
@@ -400,31 +418,36 @@ public final class OpengramRemoteDeletion {
         if (!validAccount(account) || randomIds == null || randomIds.isEmpty()) {
             return;
         }
-        synchronized (lock) {
-            ensureLoadedLocked(account);
-            State state = stateLocked(account);
-            if (state.error) {
+        ArrayList<String> remove = new ArrayList<>();
+        synchronized (writeLock) {
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (state.error) {
+                    state.loaded = false;
+                }
+            }
+            if (!loadSnapshot(account)) {
                 return;
             }
-            ArrayList<String> remove = new ArrayList<>();
-            for (String record : state.records) {
-                for (int i = 0; i < randomIds.size(); i++) {
-                    Long randomId = randomIds.get(i);
-                    if (randomId != null && isRandomRecord(record, randomId)) {
-                        remove.add(record);
-                        break;
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (state.error) {
+                    return;
+                }
+                for (String record : state.records) {
+                    for (int i = 0; i < randomIds.size(); i++) {
+                        Long randomId = randomIds.get(i);
+                        if (randomId != null && isRandomRecord(record, randomId)) {
+                            remove.add(record);
+                            break;
+                        }
                     }
                 }
             }
             if (remove.isEmpty()) {
                 return;
             }
-            state.records.removeAll(remove);
-            long clientUserId = clientUserId(account);
-            int mode = storedMode(state, account);
-            if (clientUserId <= 0 || mode == 0 || !writeRecords(file(clientUserId), mode, clientUserId, state.records, sealerFor(clientUserId, mode))) {
-                state.records.addAll(remove);
-            }
+            update(account, null, remove);
         }
     }
 
@@ -481,14 +504,47 @@ public final class OpengramRemoteDeletion {
         return new Snapshot(OpengramSnapshotFile.Status.OK, chosen.record.mode, records);
     }
 
+    public static void preload(int account) {
+        if (!validAccount(account) || !keeps(account)) {
+            return;
+        }
+        scheduleLoad(account);
+    }
+
     private static boolean isMarkedRandom(int account, long dialogId, long randomId) {
         if (!validAccount(account) || dialogId == 0 || randomId == 0) {
             return false;
         }
+        return keeps(account) && containsRecord(account, randomRecord(dialogId, randomId));
+    }
+
+    private static boolean containsRecord(int account, String record) {
         synchronized (lock) {
-            ensureLoadedLocked(account);
             State state = stateLocked(account);
-            return keeps(account) && !state.error && state.records.contains(randomRecord(dialogId, randomId));
+            long clientUserId = clientUserId(account);
+            if (state.loaded && state.clientUserId == clientUserId && !state.error) {
+                return state.records.contains(record);
+            }
+            if (state.loaded && state.clientUserId == clientUserId && state.error && onMainThread()) {
+                return false;
+            }
+        }
+        if (onMainThread()) {
+            scheduleLoad(account);
+            return false;
+        }
+        synchronized (lock) {
+            State state = stateLocked(account);
+            if (state.error) {
+                state.loaded = false;
+            }
+        }
+        if (!loadSnapshot(account)) {
+            return false;
+        }
+        synchronized (lock) {
+            State state = stateLocked(account);
+            return state.loaded && !state.error && state.clientUserId == clientUserId(account) && state.records.contains(record);
         }
     }
 
@@ -496,82 +552,197 @@ public final class OpengramRemoteDeletion {
         if (!validAccount(account)) {
             return false;
         }
-        boolean changed = false;
-        synchronized (lock) {
-            State state = stateLocked(account);
-            if (state.error) {
-                state.loaded = false;
-            }
-            ensureLoadedLocked(account);
-            if (state.error) {
-                return false;
-            }
-            LinkedHashSet<String> next = new LinkedHashSet<>(state.records);
-            if (remove != null) {
-                for (int i = 0; i < remove.size(); i++) {
-                    if (next.remove(remove.get(i))) {
-                        changed = true;
-                    }
+        boolean wrote = false;
+        synchronized (writeLock) {
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (state.error) {
+                    state.loaded = false;
                 }
             }
-            if (add != null) {
-                for (int i = 0; i < add.size(); i++) {
-                    String record = add.get(i);
-                    if (!validRecord(record)) {
+            if (!loadSnapshot(account)) {
+                return false;
+            }
+            boolean repair = false;
+            while (true) {
+                LinkedHashSet<String> next;
+                long clientUserId;
+                int mode;
+                int generation;
+                boolean changed;
+                synchronized (lock) {
+                    State state = stateLocked(account);
+                    if (state.error || !state.loaded) {
+                        return false;
+                    }
+                    next = new LinkedHashSet<>(state.records);
+                    changed = applyEdits(next, add, remove);
+                    if (!changed && !repair) {
+                        return true;
+                    }
+                    clientUserId = clientUserId(account);
+                    if (clientUserId <= 0) {
+                        return false;
+                    }
+                    mode = storedMode(state, account);
+                    if (mode == 0 || !strongBoxReady(clientUserId, mode)) {
+                        return false;
+                    }
+                    generation = state.generation;
+                }
+                if (!writeRecords(file(clientUserId), mode, clientUserId, next, sealerFor(clientUserId, mode))) {
+                    return false;
+                }
+                synchronized (lock) {
+                    State state = stateLocked(account);
+                    if (state.generation != generation || !state.loaded || state.error || state.clientUserId != clientUserId) {
+                        if (repair) {
+                            return false;
+                        }
+                        repair = true;
                         continue;
                     }
-                    if (next.add(record)) {
-                        changed = true;
+                    if (changed) {
+                        state.records.clear();
+                        state.records.addAll(next);
+                        state.mode = mode;
+                        state.error = false;
+                        state.clientUserId = clientUserId;
+                        state.loaded = true;
+                        state.generation = generation + 1;
+                        wrote = true;
                     }
+                    break;
                 }
             }
-            if (!changed) {
-                return true;
-            }
-            long clientUserId = clientUserId(account);
-            if (clientUserId <= 0) {
-                return false;
-            }
-            int mode = storedMode(state, account);
-            if (mode == 0 || !strongBoxReady(clientUserId, mode)) {
-                return false;
-            }
-            OpengramSnapshotFile.Sealer sealer = sealerFor(clientUserId, mode);
-            if (!writeRecords(file(clientUserId), mode, clientUserId, next, sealer)) {
-                return false;
-            }
-            state.records.clear();
-            state.records.addAll(next);
-            state.mode = mode;
-            state.error = false;
-            state.clientUserId = clientUserId;
         }
-        notifyMarked(account);
+        if (wrote) {
+            notifyMarked(account);
+        }
         return true;
     }
 
-    private static void ensureLoadedLocked(int account) {
-        State state = stateLocked(account);
-        long clientUserId = clientUserId(account);
-        if (state.loaded && state.clientUserId == clientUserId && !state.error) {
-            return;
+    private static boolean applyEdits(LinkedHashSet<String> next, ArrayList<String> add, ArrayList<String> remove) {
+        boolean changed = false;
+        if (remove != null) {
+            for (int i = 0; i < remove.size(); i++) {
+                if (next.remove(remove.get(i))) {
+                    changed = true;
+                }
+            }
         }
-        state.loaded = true;
-        state.clientUserId = clientUserId;
-        state.records.clear();
-        state.error = false;
-        state.mode = preferenceMode(account);
-        if (clientUserId <= 0) {
-            state.error = preferenceOn(account);
-            return;
+        if (add != null) {
+            for (int i = 0; i < add.size(); i++) {
+                String record = add.get(i);
+                if (!validRecord(record)) {
+                    continue;
+                }
+                if (next.add(record)) {
+                    changed = true;
+                }
+            }
         }
-        Snapshot snapshot = readRecords(file(clientUserId), clientUserId, sealerFor(clientUserId, OpengramSnapshotFile.MODE_STRONGBOX));
-        if (snapshot.status == OpengramSnapshotFile.Status.OK) {
-            state.mode = snapshot.mode;
-            state.records.addAll(snapshot.records);
-            state.error = false;
-        } else if (snapshot.status != OpengramSnapshotFile.Status.MISSING) {
-            state.error = true;
+        return changed;
+    }
+
+    private static boolean loadSnapshot(int account) {
+        synchronized (writeLock) {
+            long clientUserId;
+            boolean keepRecords;
+            synchronized (lock) {
+                State state = stateLocked(account);
+                clientUserId = clientUserId(account);
+                if (state.loaded && state.clientUserId == clientUserId && !state.error) {
+                    return true;
+                }
+                keepRecords = !state.records.isEmpty();
+            }
+            int mode = preferenceMode(account);
+            if (clientUserId <= 0) {
+                synchronized (lock) {
+                    State state = stateLocked(account);
+                    if (state.loaded && state.clientUserId == clientUserId && !state.error) {
+                        return true;
+                    }
+                    state.loaded = true;
+                    state.clientUserId = clientUserId;
+                    state.mode = mode;
+                    state.error = preferenceOn(account);
+                    if (!keepRecords) {
+                        state.records.clear();
+                    }
+                    state.generation++;
+                    return !state.error;
+                }
+            }
+            Snapshot snapshot = readRecords(file(clientUserId), clientUserId, sealerFor(clientUserId, OpengramSnapshotFile.MODE_STRONGBOX));
+            synchronized (lock) {
+                State state = stateLocked(account);
+                long now = clientUserId(account);
+                if (now == clientUserId && state.loaded && state.clientUserId == now && !state.error) {
+                    return true;
+                }
+                if (now != clientUserId) {
+                    return false;
+                }
+                state.clientUserId = clientUserId;
+                state.loaded = true;
+                if (snapshot.status == OpengramSnapshotFile.Status.OK) {
+                    state.mode = snapshot.mode;
+                    state.records.clear();
+                    state.records.addAll(snapshot.records);
+                    state.error = false;
+                    state.generation++;
+                    return true;
+                }
+                if (snapshot.status == OpengramSnapshotFile.Status.MISSING) {
+                    state.mode = mode;
+                    state.records.clear();
+                    state.error = false;
+                    state.generation++;
+                    return true;
+                }
+                state.mode = mode;
+                state.error = true;
+                if (!keepRecords) {
+                    state.records.clear();
+                }
+                state.generation++;
+                return false;
+            }
+        }
+    }
+
+    private static void scheduleLoad(int account) {
+        synchronized (lock) {
+            State state = stateLocked(account);
+            long clientUserId = clientUserId(account);
+            if (state.loaded && state.clientUserId == clientUserId) {
+                return;
+            }
+            if (state.loading) {
+                return;
+            }
+            state.loading = true;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                loadSnapshot(account);
+            } finally {
+                synchronized (lock) {
+                    stateLocked(account).loading = false;
+                }
+                notifyMarked(account);
+            }
+        });
+    }
+
+    private static boolean onMainThread() {
+        try {
+            Looper main = Looper.getMainLooper();
+            return main != null && Looper.myLooper() == main;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -584,6 +755,7 @@ public final class OpengramRemoteDeletion {
         if (!error && records != null) {
             state.records.addAll(records);
         }
+        state.generation++;
     }
 
     private static void notifyMarked(int account) {
@@ -770,8 +942,10 @@ public final class OpengramRemoteDeletion {
     private static final class State {
         boolean loaded;
         boolean error;
+        boolean loading;
         long clientUserId;
         int mode;
+        int generation;
         final LinkedHashSet<String> records = new LinkedHashSet<>();
     }
 }

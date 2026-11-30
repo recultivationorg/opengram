@@ -503,6 +503,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (phase == OpengramContentFilter.Phase.ERROR) {
             return getString(R.string.MessageFilterError);
         }
+        if (phase == OpengramContentFilter.Phase.LOADING) {
+            return null;
+        }
         if (phase != OpengramContentFilter.Phase.READY) {
             return getString(R.string.MessageFilterOff);
         }

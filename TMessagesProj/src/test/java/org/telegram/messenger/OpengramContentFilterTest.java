@@ -1,5 +1,7 @@
 package org.telegram.messenger;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.telegram.tgnet.TLRPC;
 
@@ -9,7 +11,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -60,6 +66,20 @@ public class OpengramContentFilterTest {
             return sum;
         }
     };
+
+    private File directory;
+
+    @Before
+    public void setUp() throws Exception {
+        OpengramContentFilter.resetForTest();
+        directory = Files.createTempDirectory("opengram-filter").toFile();
+        directory.deleteOnExit();
+    }
+
+    @After
+    public void tearDown() {
+        OpengramContentFilter.resetForTest();
+    }
 
     @Test
     public void parseKeywordsTrimsDedupesAndCaps() {
@@ -163,10 +183,10 @@ public class OpengramContentFilterTest {
         assertTrue(OpengramContentFilter.missingChatIsChannel(null, true, false));
         assertFalse(OpengramContentFilter.missingChatIsChannel(null, true, true));
         assertFalse(OpengramContentFilter.missingChatIsChannel(null, false, false));
-        TLRPC.Chat community = new TLRPC.Chat();
+        TLRPC.Chat community = new TLRPC.TL_chat();
         community.broadcast = false;
         assertFalse(OpengramContentFilter.missingChatIsChannel(community, true, false));
-        TLRPC.Chat channel = new TLRPC.Chat();
+        TLRPC.Chat channel = new TLRPC.TL_channel();
         channel.broadcast = true;
         assertTrue(OpengramContentFilter.missingChatIsChannel(channel, false, false));
     }
@@ -388,6 +408,76 @@ public class OpengramContentFilterTest {
         assertEquals(-9L, OpengramContentFilter.repostChannelDialogId(saved));
 
         assertEquals(0L, OpengramContentFilter.repostChannelDialogId(new TLRPC.TL_message()));
+    }
+
+    @Test
+    public void failedOpenStaysAnError() throws Exception {
+        OpengramContentFilter.Hook hook = filterHook(sealer);
+        File file = new File(directory, "opengram-filter-" + hook.clientUserId + ".bin");
+        assertTrue(OpengramContentFilter.writeKeywords(file, OpengramSnapshotFile.MODE_STRONGBOX, hook.clientUserId, Collections.singletonList("alpha"), sealer));
+        byte[] before = Files.readAllBytes(file.toPath());
+        hook.sealer = new OpengramSnapshotFile.Sealer() {
+            @Override
+            public byte[] seal(byte[] aad, byte[] body) {
+                throw new IllegalStateException("seal");
+            }
+
+            @Override
+            public byte[] open(byte[] aad, byte[] sealed) {
+                throw new IllegalStateException("open");
+            }
+        };
+        assertEquals(OpengramContentFilter.Phase.ERROR, OpengramContentFilter.phase(0));
+        assertTrue(OpengramContentFilter.keywords(0).isEmpty());
+        assertArrayEquals(before, Files.readAllBytes(file.toPath()));
+    }
+
+    @Test
+    public void slowWriteKeepsThePublishedKeywords() throws Exception {
+        OpengramContentFilter.Hook hook = filterHook(sealer);
+        assertTrue(OpengramContentFilter.enable(0, OpengramSnapshotFile.MODE_STRONGBOX));
+        assertTrue(OpengramContentFilter.saveKeywords(0, "alpha"));
+        assertEquals(Collections.singletonList("alpha"), OpengramContentFilter.keywords(0));
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        hook.sealer = new OpengramSnapshotFile.Sealer() {
+            @Override
+            public byte[] seal(byte[] aad, byte[] body) throws Exception {
+                entered.countDown();
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+                return sealer.seal(aad, body);
+            }
+
+            @Override
+            public byte[] open(byte[] aad, byte[] sealed) throws Exception {
+                return sealer.open(aad, sealed);
+            }
+        };
+        AtomicBoolean saved = new AtomicBoolean();
+        Thread writer = new Thread(() -> saved.set(OpengramContentFilter.saveKeywords(0, "beta")));
+        writer.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        long started = System.nanoTime();
+        assertEquals(Collections.singletonList("alpha"), OpengramContentFilter.keywords(0));
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(1));
+        release.countDown();
+        writer.join(5000);
+        assertFalse(writer.isAlive());
+        assertTrue(saved.get());
+        assertEquals(Collections.singletonList("beta"), OpengramContentFilter.keywords(0));
+    }
+
+    private OpengramContentFilter.Hook filterHook(OpengramSnapshotFile.Sealer snapshotSealer) {
+        OpengramContentFilter.Hook hook = new OpengramContentFilter.Hook();
+        hook.clientUserId = 7L;
+        hook.directory = directory;
+        hook.strongBoxAvailable = true;
+        hook.sealer = snapshotSealer;
+        hook.messageFilter = true;
+        hook.messageFilterMode = OpengramSnapshotFile.MODE_STRONGBOX;
+        OpengramContentFilter.hook = hook;
+        return hook;
     }
 
     private static File temp() throws Exception {

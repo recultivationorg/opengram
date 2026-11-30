@@ -110,7 +110,11 @@ public class OpengramContentFilterActivity extends BaseFragment {
 
     private void onClick(UItem item, View view, int position, float x, float y) {
         if (item.id == ROW_ENABLE) {
-            if (OpengramContentFilter.phase(currentAccount) != OpengramContentFilter.Phase.DISABLED) {
+            OpengramContentFilter.Phase phase = OpengramContentFilter.phase(currentAccount);
+            if (phase == OpengramContentFilter.Phase.LOADING) {
+                return;
+            }
+            if (phase != OpengramContentFilter.Phase.DISABLED) {
                 OpengramContentFilter.disable(currentAccount);
                 listView.adapter.update(true);
                 return;

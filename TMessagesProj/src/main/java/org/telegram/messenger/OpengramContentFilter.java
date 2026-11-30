@@ -1,6 +1,7 @@
 package org.telegram.messenger;
 
 import android.content.Context;
+import android.os.Looper;
 
 import org.telegram.tgnet.TLRPC;
 
@@ -25,13 +26,33 @@ public final class OpengramContentFilter {
     private static final int ACCOUNT_SLOTS = 4;
     private static final String FILE_PREFIX = "opengram-filter-";
     private static final String FILE_SUFFIX = ".bin";
+    private static final int KEYWORDS_ADD = 0;
+    private static final int KEYWORDS_REMOVE = 1;
+    private static final int KEYWORDS_REPLACE = 2;
+    private static final int DIALOG_ADD_CHANNEL = 3;
+    private static final int DIALOG_REMOVE_CHANNEL = 4;
+    private static final int DIALOG_ADD_EXCLUSION = 5;
+    private static final int DIALOG_REMOVE_EXCLUSION = 6;
     private static final Object lock = new Object();
+    private static final Object writeLock = new Object();
     private static final State[] states = new State[ACCOUNT_SLOTS];
+    static File directoryOverride;
+    static Hook hook;
+
+    static final class Hook {
+        boolean messageFilter;
+        int messageFilterMode;
+        long clientUserId;
+        boolean strongBoxAvailable;
+        OpengramSnapshotFile.Sealer sealer;
+        File directory;
+    }
 
     public enum Phase {
         DISABLED,
         READY,
-        ERROR
+        ERROR,
+        LOADING
     }
 
     public static final class Snapshot {
@@ -59,8 +80,10 @@ public final class OpengramContentFilter {
     private static final class State {
         boolean loaded;
         boolean error;
+        boolean loading;
         long clientUserId;
         int mode;
+        int generation;
         final ArrayList<String> keywords = new ArrayList<>();
         final ArrayList<String> folded = new ArrayList<>();
         final ArrayList<Long> channels = new ArrayList<>();
@@ -69,8 +92,10 @@ public final class OpengramContentFilter {
         void clear() {
             loaded = false;
             error = false;
+            loading = false;
             clientUserId = 0;
             mode = 0;
+            generation++;
             keywords.clear();
             folded.clear();
             channels.clear();
@@ -82,6 +107,7 @@ public final class OpengramContentFilter {
             error = true;
             this.clientUserId = clientUserId;
             this.mode = mode;
+            generation++;
             keywords.clear();
             folded.clear();
             channels.clear();
@@ -789,12 +815,26 @@ public final class OpengramContentFilter {
     }
 
     public static Phase phase(int account) {
-        if (!validAccount(account) || !UserConfig.getInstance(account).messageFilter) {
+        if (!validAccount(account) || !filterOn(account)) {
             return Phase.DISABLED;
         }
         synchronized (lock) {
-            ensureLoadedLocked(account);
-            return stateLocked(account).error ? Phase.ERROR : Phase.READY;
+            State state = stateLocked(account);
+            if (matchesAccount(state, account)) {
+                return state.error ? Phase.ERROR : Phase.READY;
+            }
+        }
+        if (onMainThread()) {
+            scheduleLoad(account);
+            return Phase.LOADING;
+        }
+        loadSnapshot(account);
+        synchronized (lock) {
+            State state = stateLocked(account);
+            if (!matchesAccount(state, account)) {
+                return Phase.ERROR;
+            }
+            return state.error ? Phase.ERROR : Phase.READY;
         }
     }
 
@@ -817,65 +857,24 @@ public final class OpengramContentFilter {
         if (parsed.isEmpty()) {
             return true;
         }
-        ArrayList<String> keywords;
-        synchronized (lock) {
-            keywords = new ArrayList<>(stateLocked(account).keywords);
+        int wrote = commitKeywords(account, parsed, KEYWORDS_ADD);
+        if (wrote > 0) {
+            notifyDialogs(account);
         }
-        boolean changed = false;
-        for (int i = 0; i < parsed.size(); i++) {
-            String keyword = parsed.get(i);
-            if (keywords.size() >= MAX_KEYWORDS) {
-                break;
-            }
-            boolean exists = false;
-            for (int j = 0; j < keywords.size(); j++) {
-                if (keywords.get(j).equalsIgnoreCase(keyword)) {
-                    exists = true;
-                    break;
-                }
-            }
-            if (!exists) {
-                keywords.add(keyword);
-                changed = true;
-            }
-        }
-        if (!changed) {
-            return true;
-        }
-        return replaceKeywords(account, keywords);
+        return wrote >= 0;
     }
 
     public static boolean removeKeyword(int account, String keyword) {
         if (phase(account) != Phase.READY || keyword == null) {
             return false;
         }
-        ArrayList<String> keywords;
-        synchronized (lock) {
-            keywords = new ArrayList<>(stateLocked(account).keywords);
-        }
-        boolean removed = false;
-        for (int i = 0; i < keywords.size(); i++) {
-            if (keywords.get(i).equals(keyword)) {
-                keywords.remove(i);
-                removed = true;
-                break;
-            }
-        }
-        if (!removed) {
-            return true;
-        }
-        return replaceKeywords(account, keywords);
-    }
-
-    private static boolean replaceKeywords(int account, List<String> keywords) {
-        boolean wrote;
-        synchronized (lock) {
-            wrote = writeStateLocked(account, keywords, new ArrayList<>(stateLocked(account).channels), new ArrayList<>(stateLocked(account).exclusions));
-        }
-        if (wrote) {
+        ArrayList<String> parsed = new ArrayList<>();
+        parsed.add(keyword);
+        int wrote = commitKeywords(account, parsed, KEYWORDS_REMOVE);
+        if (wrote > 0) {
             notifyDialogs(account);
         }
-        return wrote;
+        return wrote >= 0;
     }
 
     public static int keywordCount(int account) {
@@ -911,30 +910,29 @@ public final class OpengramContentFilter {
         if (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT) {
             return false;
         }
-        UserConfig config = UserConfig.getInstance(account);
-        long clientUserId = config.getClientUserId();
+        long clientUserId = clientUserId(account);
         if (clientUserId <= 0) {
             return false;
         }
-        if (mode == OpengramSnapshotFile.MODE_STRONGBOX && OpengramStrongBox.forFilter(clientUserId).probeKey() != OpengramStrongBox.Probe.AVAILABLE) {
+        if (!strongBoxReady(clientUserId, mode)) {
             return false;
         }
-        OpengramSnapshotFile.Sealer sealer = mode == OpengramSnapshotFile.MODE_STRONGBOX ? OpengramStrongBox.forFilter(clientUserId) : null;
-        if (!writeKeywords(file(clientUserId), mode, clientUserId, Collections.<String>emptyList(), sealer)) {
-            return false;
-        }
-        config.messageFilter = true;
-        config.messageFilterMode = mode;
-        config.saveConfig(false);
-        synchronized (lock) {
-            State state = stateLocked(account);
-            state.loaded = true;
-            state.error = false;
-            state.clientUserId = clientUserId;
-            state.mode = mode;
-            state.replaceKeywords(Collections.<String>emptyList());
-            state.replaceChannels(Collections.<Long>emptyList());
-            state.replaceExclusions(Collections.<Long>emptyList());
+        synchronized (writeLock) {
+            if (!writeKeywords(file(clientUserId), mode, clientUserId, Collections.<String>emptyList(), filterSealer(clientUserId, mode))) {
+                return false;
+            }
+            setFilterPreference(account, true, mode);
+            synchronized (lock) {
+                State state = stateLocked(account);
+                state.loaded = true;
+                state.error = false;
+                state.clientUserId = clientUserId;
+                state.mode = mode;
+                state.replaceKeywords(Collections.<String>emptyList());
+                state.replaceChannels(Collections.<Long>emptyList());
+                state.replaceExclusions(Collections.<Long>emptyList());
+                state.generation++;
+            }
         }
         notifyDialogs(account);
         return true;
@@ -944,17 +942,18 @@ public final class OpengramContentFilter {
         if (!validAccount(account)) {
             return;
         }
-        UserConfig config = UserConfig.getInstance(account);
-        long clientUserId = config.getClientUserId();
-        config.messageFilter = false;
-        config.messageFilterMode = 0;
-        config.saveConfig(false);
-        synchronized (lock) {
-            stateLocked(account).clear();
-        }
-        if (clientUserId > 0) {
-            OpengramSnapshotFile.delete(file(clientUserId));
-            OpengramStrongBox.forFilter(clientUserId).deleteKey();
+        long clientUserId = clientUserId(account);
+        synchronized (writeLock) {
+            setFilterPreference(account, false, 0);
+            synchronized (lock) {
+                stateLocked(account).clear();
+            }
+            if (clientUserId > 0) {
+                OpengramSnapshotFile.delete(file(clientUserId));
+                if (hook == null) {
+                    OpengramStrongBox.forFilter(clientUserId).deleteKey();
+                }
+            }
         }
         notifyDialogs(account);
     }
@@ -963,22 +962,21 @@ public final class OpengramContentFilter {
         if (phase(account) != Phase.READY) {
             return false;
         }
-        UserConfig config = UserConfig.getInstance(account);
-        if (config.getClientUserId() <= 0) {
+        if (clientUserId(account) <= 0) {
             return false;
         }
         List<String> keywords = parseKeywords(raw);
-        boolean wrote;
-        synchronized (lock) {
-            wrote = writeStateLocked(account, keywords, new ArrayList<>(stateLocked(account).channels), new ArrayList<>(stateLocked(account).exclusions));
-        }
-        if (wrote) {
+        int wrote = commitKeywords(account, keywords, KEYWORDS_REPLACE);
+        if (wrote > 0) {
             notifyDialogs(account);
         }
-        return wrote;
+        return wrote >= 0;
     }
 
     private static void notifyDialogs(int account) {
+        if (hook != null) {
+            return;
+        }
         MessagesController.getInstance(account).sortDialogs(null);
         MessagesController.getInstance(account).clearVisibleDialogPreviews();
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
@@ -1095,6 +1093,9 @@ public final class OpengramContentFilter {
         if (id == 0 && message.messageOwner != null) {
             id = message.getDialogId();
         }
+        if (concealWhileLoading(account, id, message)) {
+            return true;
+        }
         boolean hiddenRepost = isHiddenRepost(account, message);
         boolean excluded = isExcluded(account, id);
         if (hiddenRepost || excluded) {
@@ -1139,7 +1140,13 @@ public final class OpengramContentFilter {
     }
 
     public static boolean isHiddenChannel(int account, long dialogId) {
-        if (dialogId >= 0 || phase(account) != Phase.READY) {
+        if (dialogId >= 0) {
+            return false;
+        }
+        if (hideWhileLoading(account)) {
+            return true;
+        }
+        if (phase(account) != Phase.READY) {
             return false;
         }
         synchronized (lock) {
@@ -1191,21 +1198,9 @@ public final class OpengramContentFilter {
         if (chat == null || !chat.broadcast) {
             return false;
         }
-        boolean wrote;
-        synchronized (lock) {
-            State state = stateLocked(account);
-            if (state.channels.contains(dialogId)) {
-                return true;
-            }
-            if (state.channels.size() >= MAX_CHANNELS) {
-                return false;
-            }
-            ArrayList<Long> channels = new ArrayList<>(state.channels);
-            channels.add(dialogId);
-            wrote = writeStateLocked(account, new ArrayList<>(state.keywords), channels, new ArrayList<>(state.exclusions));
-        }
-        if (!wrote) {
-            return false;
+        int wrote = commitDialog(account, dialogId, DIALOG_ADD_CHANNEL);
+        if (wrote <= 0) {
+            return wrote == 0;
         }
         MessagesController.getInstance(account).dropHiddenChannel(dialogId);
         FileLoader.getInstance(account).cancelLoadsForDialog(dialogId);
@@ -1217,20 +1212,11 @@ public final class OpengramContentFilter {
         if (phase(account) != Phase.READY) {
             return false;
         }
-        boolean wrote;
-        synchronized (lock) {
-            State state = stateLocked(account);
-            if (!state.channels.contains(dialogId)) {
-                return true;
-            }
-            ArrayList<Long> channels = new ArrayList<>(state.channels);
-            channels.remove(dialogId);
-            wrote = writeStateLocked(account, new ArrayList<>(state.keywords), channels, new ArrayList<>(state.exclusions));
-        }
-        if (wrote) {
+        int wrote = commitDialog(account, dialogId, DIALOG_REMOVE_CHANNEL);
+        if (wrote > 0) {
             notifyDialogs(account);
         }
-        return wrote;
+        return wrote >= 0;
     }
 
     public static boolean isExcluded(int account, long dialogId) {
@@ -1257,76 +1243,29 @@ public final class OpengramContentFilter {
         if (phase(account) != Phase.READY || dialogId == 0 || DialogObject.isEncryptedDialog(dialogId)) {
             return false;
         }
-        boolean wrote;
-        synchronized (lock) {
-            State state = stateLocked(account);
-            if (state.exclusions.contains(dialogId)) {
-                return true;
-            }
-            if (state.exclusions.size() >= MAX_EXCLUSIONS) {
-                return false;
-            }
-            ArrayList<Long> exclusions = new ArrayList<>(state.exclusions);
-            exclusions.add(dialogId);
-            wrote = writeStateLocked(account, new ArrayList<>(state.keywords), new ArrayList<>(state.channels), exclusions);
-        }
-        if (wrote) {
+        int wrote = commitDialog(account, dialogId, DIALOG_ADD_EXCLUSION);
+        if (wrote > 0) {
             notifyDialogs(account);
         }
-        return wrote;
+        return wrote >= 0;
     }
 
     public static boolean removeExclusion(int account, long dialogId) {
         if (phase(account) != Phase.READY) {
             return false;
         }
-        boolean wrote;
-        synchronized (lock) {
-            State state = stateLocked(account);
-            if (!state.exclusions.contains(dialogId)) {
-                return true;
-            }
-            ArrayList<Long> exclusions = new ArrayList<>(state.exclusions);
-            exclusions.remove(dialogId);
-            wrote = writeStateLocked(account, new ArrayList<>(state.keywords), new ArrayList<>(state.channels), exclusions);
-        }
-        if (wrote) {
+        int wrote = commitDialog(account, dialogId, DIALOG_REMOVE_EXCLUSION);
+        if (wrote > 0) {
             notifyDialogs(account);
         }
-        return wrote;
-    }
-
-    private static boolean writeStateLocked(int account, List<String> keywords, List<Long> channels, List<Long> exclusions) {
-        UserConfig config = UserConfig.getInstance(account);
-        long clientUserId = config.getClientUserId();
-        int mode = config.messageFilterMode;
-        if (clientUserId <= 0) {
-            return false;
-        }
-        OpengramSnapshotFile.Sealer sealer = mode == OpengramSnapshotFile.MODE_STRONGBOX ? OpengramStrongBox.forFilter(clientUserId) : null;
-        if (!writeFilter(file(clientUserId), mode, clientUserId, keywords, channels, exclusions, sealer)) {
-            return false;
-        }
-        State state = stateLocked(account);
-        state.loaded = true;
-        state.error = false;
-        state.clientUserId = clientUserId;
-        state.mode = mode;
-        state.replaceKeywords(keywords);
-        state.replaceChannels(channels);
-        state.replaceExclusions(exclusions);
-        return true;
+        return wrote >= 0;
     }
 
     public static void preload(int account) {
         if (!validAccount(account)) {
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
-            synchronized (lock) {
-                ensureLoadedLocked(account);
-            }
-        });
+        scheduleLoad(account);
     }
 
     static boolean missingChatIsChannel(TLRPC.Chat chat, boolean localChannel, boolean localSupergroup) {
@@ -1356,35 +1295,376 @@ public final class OpengramContentFilter {
         return user != null && user.bot;
     }
 
-    private static void ensureLoadedLocked(int account) {
+    private static int commitKeywords(int account, List<String> parsed, int op) {
+        return commit(account, op, parsed, 0L);
+    }
+
+    private static int commitDialog(int account, long dialogId, int op) {
+        return commit(account, op, null, dialogId);
+    }
+
+    private static int commit(int account, int op, List<String> parsed, long dialogId) {
+        synchronized (writeLock) {
+            ArrayList<String> keywords;
+            ArrayList<Long> channels;
+            ArrayList<Long> exclusions;
+            int generation;
+            long clientUserId;
+            int mode;
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (!state.loaded || state.error) {
+                    return -1;
+                }
+                keywords = new ArrayList<>(state.keywords);
+                channels = new ArrayList<>(state.channels);
+                exclusions = new ArrayList<>(state.exclusions);
+                int edited = applyCommit(op, parsed, dialogId, keywords, channels, exclusions);
+                if (edited <= 0) {
+                    return edited;
+                }
+                generation = state.generation;
+                clientUserId = clientUserId(account);
+                mode = storedFilterMode(state, account);
+                if (clientUserId <= 0 || mode == 0) {
+                    return -1;
+                }
+            }
+            if (!writeFilter(file(clientUserId), mode, clientUserId, keywords, channels, exclusions, filterSealer(clientUserId, mode))) {
+                return -1;
+            }
+            ArrayList<String> repairKeywords = null;
+            ArrayList<Long> repairChannels = null;
+            ArrayList<Long> repairExclusions = null;
+            long repairUser = 0L;
+            int repairMode = 0;
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (state.generation != generation || !state.loaded || state.error || state.clientUserId != clientUserId) {
+                    if (state.loaded && !state.error) {
+                        repairKeywords = new ArrayList<>(state.keywords);
+                        repairChannels = new ArrayList<>(state.channels);
+                        repairExclusions = new ArrayList<>(state.exclusions);
+                        repairUser = state.clientUserId;
+                        repairMode = state.mode;
+                    }
+                } else {
+                    state.loaded = true;
+                    state.error = false;
+                    state.clientUserId = clientUserId;
+                    state.mode = mode;
+                    state.replaceKeywords(keywords);
+                    state.replaceChannels(channels);
+                    state.replaceExclusions(exclusions);
+                    state.generation = generation + 1;
+                    return 1;
+                }
+            }
+            if (repairKeywords != null) {
+                writeFilter(file(repairUser), repairMode, repairUser, repairKeywords, repairChannels, repairExclusions, filterSealer(repairUser, repairMode));
+            }
+            return -1;
+        }
+    }
+
+    private static int applyCommit(int op, List<String> parsed, long dialogId, ArrayList<String> keywords, ArrayList<Long> channels, ArrayList<Long> exclusions) {
+        if (op == KEYWORDS_ADD) {
+            return addParsedKeywords(parsed, keywords) ? 1 : 0;
+        }
+        if (op == KEYWORDS_REMOVE) {
+            if (parsed == null || parsed.isEmpty()) {
+                return 0;
+            }
+            String keyword = parsed.get(0);
+            for (int i = 0; i < keywords.size(); i++) {
+                if (keywords.get(i).equals(keyword)) {
+                    keywords.remove(i);
+                    return 1;
+                }
+            }
+            return 0;
+        }
+        if (op == KEYWORDS_REPLACE) {
+            ArrayList<String> next = new ArrayList<>();
+            if (parsed != null) {
+                next.addAll(parsed);
+            }
+            if (sameStrings(keywords, next)) {
+                return 0;
+            }
+            keywords.clear();
+            keywords.addAll(next);
+            return 1;
+        }
+        if (op == DIALOG_ADD_CHANNEL) {
+            if (channels.contains(dialogId)) {
+                return 0;
+            }
+            if (channels.size() >= MAX_CHANNELS) {
+                return -1;
+            }
+            channels.add(dialogId);
+            return 1;
+        }
+        if (op == DIALOG_REMOVE_CHANNEL) {
+            return channels.remove(Long.valueOf(dialogId)) ? 1 : 0;
+        }
+        if (op == DIALOG_ADD_EXCLUSION) {
+            if (exclusions.contains(dialogId)) {
+                return 0;
+            }
+            if (exclusions.size() >= MAX_EXCLUSIONS) {
+                return -1;
+            }
+            exclusions.add(dialogId);
+            return 1;
+        }
+        if (op == DIALOG_REMOVE_EXCLUSION) {
+            return exclusions.remove(Long.valueOf(dialogId)) ? 1 : 0;
+        }
+        return -1;
+    }
+
+    private static boolean addParsedKeywords(List<String> parsed, ArrayList<String> keywords) {
+        boolean changed = false;
+        if (parsed == null) {
+            return false;
+        }
+        for (int i = 0; i < parsed.size(); i++) {
+            String keyword = parsed.get(i);
+            if (keywords.size() >= MAX_KEYWORDS) {
+                break;
+            }
+            boolean exists = false;
+            for (int j = 0; j < keywords.size(); j++) {
+                if (keywords.get(j).equalsIgnoreCase(keyword)) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) {
+                keywords.add(keyword);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private static boolean sameStrings(List<String> left, List<String> right) {
+        if (left.size() != right.size()) {
+            return false;
+        }
+        for (int i = 0; i < left.size(); i++) {
+            if (!left.get(i).equals(right.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void loadSnapshot(int account) {
+        synchronized (writeLock) {
+            if (!filterOn(account)) {
+                synchronized (lock) {
+                    stateLocked(account).clear();
+                }
+                return;
+            }
+            long clientUserId = clientUserId(account);
+            int mode = filterMode(account);
+            synchronized (lock) {
+                State state = stateLocked(account);
+                if (state.loaded && !state.error && state.clientUserId == clientUserId && state.mode == mode) {
+                    return;
+                }
+            }
+            if (clientUserId <= 0 || (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT)) {
+                synchronized (lock) {
+                    stateLocked(account).fail(clientUserId, mode);
+                }
+                return;
+            }
+            Snapshot snapshot = readKeywords(file(clientUserId), mode, clientUserId, filterSealer(clientUserId, mode));
+            synchronized (lock) {
+                if (!filterOn(account)) {
+                    stateLocked(account).clear();
+                    return;
+                }
+                State state = stateLocked(account);
+                long now = clientUserId(account);
+                int nowMode = filterMode(account);
+                if (state.loaded && !state.error && state.clientUserId == now && state.mode == nowMode) {
+                    return;
+                }
+                if (now != clientUserId || nowMode != mode) {
+                    return;
+                }
+                if (snapshot.status != OpengramSnapshotFile.Status.OK) {
+                    state.fail(clientUserId, mode);
+                    return;
+                }
+                state.loaded = true;
+                state.error = false;
+                state.clientUserId = clientUserId;
+                state.mode = mode;
+                state.replaceKeywords(snapshot.keywords);
+                state.replaceChannels(snapshot.channels);
+                state.replaceExclusions(snapshot.exclusions);
+                state.generation++;
+            }
+        }
+    }
+
+    private static void scheduleLoad(int account) {
+        synchronized (lock) {
+            State state = stateLocked(account);
+            if (state.loaded && state.clientUserId == clientUserId(account) && state.mode == filterMode(account)) {
+                return;
+            }
+            if (state.loading) {
+                return;
+            }
+            state.loading = true;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                loadSnapshot(account);
+            } finally {
+                synchronized (lock) {
+                    stateLocked(account).loading = false;
+                }
+                if (hook == null && filterOn(account)) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.messageFilterChanged);
+                    });
+                }
+            }
+        });
+    }
+
+    private static boolean hideWhileLoading(int account) {
+        if (!validAccount(account) || !filterOn(account)) {
+            return false;
+        }
+        synchronized (lock) {
+            State state = stateLocked(account);
+            if (state.loaded && state.clientUserId == clientUserId(account) && state.mode == filterMode(account)) {
+                return false;
+            }
+        }
+        if (onMainThread()) {
+            scheduleLoad(account);
+            return true;
+        }
+        loadSnapshot(account);
+        return false;
+    }
+
+    private static boolean concealWhileLoading(int account, long dialogId, MessageObject message) {
+        if (!hideWhileLoading(account)) {
+            return false;
+        }
+        if (dialogId < 0) {
+            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+            if (chat != null) {
+                return chat.broadcast;
+            }
+            return message == null || message.localChannel || !message.localSupergroup;
+        }
+        if (DialogObject.isEncryptedDialog(dialogId)) {
+            return false;
+        }
+        if (DialogObject.isUserDialog(dialogId)) {
+            TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
+            return user == null || user.bot;
+        }
+        return false;
+    }
+
+    private static boolean matchesAccount(State state, int account) {
+        return state.loaded && state.clientUserId == clientUserId(account) && state.mode == filterMode(account);
+    }
+
+    private static boolean filterOn(int account) {
+        if (hook != null) {
+            return hook.messageFilter;
+        }
+        return UserConfig.getInstance(account).messageFilter;
+    }
+
+    private static int filterMode(int account) {
+        if (hook != null) {
+            return hook.messageFilterMode;
+        }
+        return UserConfig.getInstance(account).messageFilterMode;
+    }
+
+    private static long clientUserId(int account) {
+        if (hook != null) {
+            return hook.clientUserId;
+        }
+        return UserConfig.getInstance(account).getClientUserId();
+    }
+
+    private static void setFilterPreference(int account, boolean enabled, int mode) {
+        if (hook != null) {
+            hook.messageFilter = enabled;
+            hook.messageFilterMode = mode;
+            return;
+        }
         UserConfig config = UserConfig.getInstance(account);
-        State state = stateLocked(account);
-        if (!config.messageFilter) {
-            state.clear();
-            return;
+        config.messageFilter = enabled;
+        config.messageFilterMode = mode;
+        config.saveConfig(false);
+    }
+
+    private static boolean strongBoxReady(long clientUserId, int mode) {
+        if (mode != OpengramSnapshotFile.MODE_STRONGBOX) {
+            return mode == OpengramSnapshotFile.MODE_PLAINTEXT;
         }
-        long clientUserId = config.getClientUserId();
-        int mode = config.messageFilterMode;
-        if (state.loaded && state.clientUserId == clientUserId && state.mode == mode) {
-            return;
+        if (hook != null) {
+            return hook.strongBoxAvailable;
         }
-        if (clientUserId <= 0 || (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT)) {
-            state.fail(clientUserId, mode);
-            return;
+        return OpengramStrongBox.forFilter(clientUserId).probeKey() == OpengramStrongBox.Probe.AVAILABLE;
+    }
+
+    private static OpengramSnapshotFile.Sealer filterSealer(long clientUserId, int mode) {
+        if (mode != OpengramSnapshotFile.MODE_STRONGBOX) {
+            return null;
         }
-        OpengramSnapshotFile.Sealer sealer = mode == OpengramSnapshotFile.MODE_STRONGBOX ? OpengramStrongBox.forFilter(clientUserId) : null;
-        Snapshot snapshot = readKeywords(file(clientUserId), mode, clientUserId, sealer);
-        if (snapshot.status != OpengramSnapshotFile.Status.OK) {
-            state.fail(clientUserId, mode);
-            return;
+        if (hook != null) {
+            return hook.sealer;
         }
-        state.loaded = true;
-        state.error = false;
-        state.clientUserId = clientUserId;
-        state.mode = mode;
-        state.replaceKeywords(snapshot.keywords);
-        state.replaceChannels(snapshot.channels);
-        state.replaceExclusions(snapshot.exclusions);
+        return OpengramStrongBox.forFilter(clientUserId);
+    }
+
+    private static int storedFilterMode(State state, int account) {
+        int mode = state.mode;
+        if (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT) {
+            mode = filterMode(account);
+        }
+        if (mode != OpengramSnapshotFile.MODE_STRONGBOX && mode != OpengramSnapshotFile.MODE_PLAINTEXT) {
+            return 0;
+        }
+        return mode;
+    }
+
+    private static boolean onMainThread() {
+        try {
+            Looper main = Looper.getMainLooper();
+            return main != null && Looper.myLooper() == main;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static void resetForTest() {
+        hook = null;
+        directoryOverride = null;
+        for (int i = 0; i < states.length; i++) {
+            states[i] = null;
+        }
     }
 
     private static boolean validAccount(int account) {
@@ -1399,10 +1679,17 @@ public final class OpengramContentFilter {
     }
 
     private static File file(long clientUserId) {
-        Context context = ApplicationLoader.applicationContext;
-        if (context == null) {
+        if (clientUserId <= 0) {
             return null;
         }
-        return new File(context.getNoBackupFilesDir(), FILE_PREFIX + clientUserId + FILE_SUFFIX);
+        File directory = directoryOverride != null ? directoryOverride : (hook != null ? hook.directory : null);
+        if (directory == null) {
+            Context context = ApplicationLoader.applicationContext;
+            if (context == null) {
+                return null;
+            }
+            directory = context.getNoBackupFilesDir();
+        }
+        return new File(directory, FILE_PREFIX + clientUserId + FILE_SUFFIX);
     }
 }

@@ -5,10 +5,17 @@ import org.junit.Before;
 import org.junit.Test;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import androidx.collection.LongSparseArray;
 
@@ -322,6 +329,114 @@ public class OpengramRemoteDeletionTest {
         requested.add(3);
         assertEquals(Arrays.asList(3), OpengramRemoteDeletion.idsNotFound(requested, found));
         assertTrue(OpengramRemoteDeletion.idsNotFound(requested, new LongSparseArray<>()).containsAll(requested));
+    }
+
+    @Test
+    public void slowSealDoesNotBlockAPublishedLookup() throws Exception {
+        assertTrue(OpengramRemoteDeletion.enable(0, OpengramSnapshotFile.MODE_STRONGBOX));
+        ArrayList<Integer> kept = new ArrayList<>();
+        kept.add(4);
+        assertTrue(OpengramRemoteDeletion.markMessages(0, 3L, kept));
+
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        hook.sealer = new OpengramSnapshotFile.Sealer() {
+            @Override
+            public byte[] seal(byte[] aad, byte[] body) throws Exception {
+                entered.countDown();
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+                return sealer.seal(aad, body);
+            }
+
+            @Override
+            public byte[] open(byte[] aad, byte[] sealed) throws Exception {
+                return sealer.open(aad, sealed);
+            }
+        };
+        ArrayList<Integer> added = new ArrayList<>();
+        added.add(5);
+        AtomicBoolean saved = new AtomicBoolean();
+        Thread writer = new Thread(() -> saved.set(OpengramRemoteDeletion.markMessages(0, 3L, added)));
+        writer.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        long started = System.nanoTime();
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 4));
+        assertFalse(OpengramRemoteDeletion.isMarked(0, 3L, 5));
+        assertTrue(System.nanoTime() - started < TimeUnit.SECONDS.toNanos(1));
+        release.countDown();
+        writer.join(5000);
+        assertFalse(writer.isAlive());
+        assertTrue(saved.get());
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 4));
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 5));
+    }
+
+    @Test
+    public void slowerSealKeepsTheEarlierMark() throws Exception {
+        assertTrue(OpengramRemoteDeletion.enable(0, OpengramSnapshotFile.MODE_STRONGBOX));
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        List<byte[]> bodies = Collections.synchronizedList(new ArrayList<byte[]>());
+        AtomicInteger seals = new AtomicInteger();
+        hook.sealer = new OpengramSnapshotFile.Sealer() {
+            @Override
+            public byte[] seal(byte[] aad, byte[] body) throws Exception {
+                bodies.add(Arrays.copyOf(body, body.length));
+                if (seals.incrementAndGet() == 1) {
+                    entered.countDown();
+                    assertTrue(release.await(5, TimeUnit.SECONDS));
+                }
+                return sealer.seal(aad, body);
+            }
+
+            @Override
+            public byte[] open(byte[] aad, byte[] sealed) throws Exception {
+                return sealer.open(aad, sealed);
+            }
+        };
+        AtomicBoolean firstSaved = new AtomicBoolean();
+        AtomicBoolean secondSaved = new AtomicBoolean();
+        ArrayList<Integer> firstIds = new ArrayList<>();
+        firstIds.add(1);
+        ArrayList<Integer> secondIds = new ArrayList<>();
+        secondIds.add(2);
+        Thread first = new Thread(() -> firstSaved.set(OpengramRemoteDeletion.markMessages(0, 3L, firstIds)));
+        Thread second = new Thread(() -> secondSaved.set(OpengramRemoteDeletion.markMessages(0, 3L, secondIds)));
+        first.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+        second.start();
+        assertTrue(second.getState() != Thread.State.NEW);
+        release.countDown();
+        first.join(5000);
+        second.join(5000);
+        assertFalse(first.isAlive());
+        assertFalse(second.isAlive());
+        assertTrue(firstSaved.get());
+        assertTrue(secondSaved.get());
+
+        OpengramRemoteDeletion.Snapshot snapshot = OpengramRemoteDeletion.readRecords(snapshotFile(), hook.clientUserId, hook.sealer);
+        assertEquals(OpengramSnapshotFile.Status.OK, snapshot.status);
+        assertTrue(snapshot.records.contains(OpengramRemoteDeletion.messageRecord(3L, 1)));
+        assertTrue(snapshot.records.contains(OpengramRemoteDeletion.messageRecord(3L, 2)));
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 1));
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 2));
+        String last = new String(bodies.get(bodies.size() - 1), StandardCharsets.UTF_8);
+        assertTrue(last.contains(OpengramRemoteDeletion.messageRecord(3L, 1)));
+        assertTrue(last.contains(OpengramRemoteDeletion.messageRecord(3L, 2)));
+    }
+
+    @Test
+    public void corruptSnapshotIsNotWrittenBackEmpty() throws Exception {
+        hook.remoteDeletion = true;
+        hook.remoteDeletionMode = OpengramSnapshotFile.MODE_PLAINTEXT;
+        File snapshot = snapshotFile();
+        Files.write(snapshot.toPath(), new byte[]{1, 2, 3, 4});
+        byte[] before = Files.readAllBytes(snapshot.toPath());
+        ArrayList<Integer> ids = new ArrayList<>();
+        ids.add(4);
+        assertFalse(OpengramRemoteDeletion.markMessages(0, 3L, ids));
+        assertArrayEquals(before, Files.readAllBytes(snapshot.toPath()));
+        assertFalse(OpengramRemoteDeletion.isMarked(0, 3L, 4));
     }
 
     private File snapshotFile() {
