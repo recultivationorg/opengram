@@ -90,6 +90,10 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="ton"/>
         </intent>
+        <!-- [DICTATION] SpeechRecognizer needs to see the system recognition service on API 30+ -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
     </queries>
 
     <application

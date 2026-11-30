@@ -40,6 +40,27 @@ public class AppGlobalConfig {
     public final ConfigLong tonStarGiftResaleAmountMin = ofLong("ton_stargift_resale_amount_min", 10_000_000L);
     public final ConfigLong tonStarGiftResaleAmountMax = ofLong("ton_stargift_resale_amount_max", 10_000_000_000_000L);
 
+    public final ConfigBoolean stargiftsFragmentResaleEnabled = ofBoolean("stargifts_fragment_resale_enabled", false);
+    /** Standalone fixed price sale contracts (layer 234): new listings; the catalog lists them with the TON ones. */
+    public final ConfigBoolean stargiftsFixedSaleEnabled = ofBoolean("stargifts_fixed_sale_enabled", false);
+    /**
+     * The market's "For Stars" / "For TON" filters: "default" shown and picked when the catalog opens, "visible" shown
+     * but not picked, "hidden" not shown. Read through {@link #resaleFilterMode}.
+     */
+    public final ConfigString stargiftsStarsResale = ofString("stargifts_stars_resale", RESALE_FILTER_DEFAULT);
+    public final ConfigString stargiftsTonResale = ofString("stargifts_ton_resale", RESALE_FILTER_DEFAULT);
+
+    public static final String RESALE_FILTER_DEFAULT = "default";
+    public static final String RESALE_FILTER_VISIBLE = "visible";
+    public static final String RESALE_FILTER_HIDDEN = "hidden";
+
+    /** {@link #RESALE_FILTER_DEFAULT}, {@link #RESALE_FILTER_VISIBLE} or {@link #RESALE_FILTER_HIDDEN}; an unknown value counts as default. */
+    public static String resaleFilterMode(ConfigString key) {
+        final String value = key.get();
+        return RESALE_FILTER_VISIBLE.equals(value) || RESALE_FILTER_HIDDEN.equals(value) ? value : RESALE_FILTER_DEFAULT;
+    }
+    public final ConfigBoolean stargiftsCraftMintedFirstSource = ofBoolean("stargifts_craft_minted_first_source", false);
+
     public final ConfigInt stargiftsCollectionsLimit = ofInt("stargifts_collections_limit", 100);
     public final ConfigInt stargiftsCollectionGiftsLimit = ofInt("stargifts_collection_gifts_limit", 100);
     public final ConfigInt storiesAlbumsLimit = ofInt("stories_albums_limit", 100);
@@ -94,6 +115,9 @@ public class AppGlobalConfig {
     public final ConfigInt richMessageMaxTableCols = ofInt("rich_message_max_table_cols", 20);
     public final ConfigString richMessagePosting = ofString("rich_message_posting", "premium");
 
+    /** On-device speech recognition (dictation, live transcript, live captions, local transcription): "premium" | "enabled" | "disabled". */
+    public final ConfigString speechToText = ofString("speech_to_text", "enabled");
+
     public final ConfigInt communityPeersLimit = ofInt("community_peers_limit", 100);
     public final ConfigInt communityBotPeersLimit = ofInt("community_bot_peers_limit", 100);
 
@@ -126,7 +150,37 @@ public class AppGlobalConfig {
             changed |= configHandler.apply(editor, value.value);
         }
 
+        // The market's filter modes: a key that didn't come means "default" (the server's rule for these two), so a
+        // mode set earlier doesn't outlive its key. Other keys keep their last value when they are absent.
+        changed |= applyDefaultIfAbsent(editor, object, "stargifts_stars_resale", RESALE_FILTER_DEFAULT);
+        changed |= applyDefaultIfAbsent(editor, object, "stargifts_ton_resale", RESALE_FILTER_DEFAULT);
+        // The server sends this one only while it is on, never as false: without the key Fragment lots are off.
+        changed |= applyDefaultIfAbsent(editor, object, "stargifts_fragment_resale_enabled", false);
+        // A feature switched off by leaving its key out stays off: new on-chain listings, the built-in wallet.
+        changed |= applyDefaultIfAbsent(editor, object, "stargifts_fixed_sale_enabled", false);
+
         return changed;
+    }
+
+    private boolean applyDefaultIfAbsent(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object, String key, String defaultValue) {
+        final TLRPC.TL_jsonString value = new TLRPC.TL_jsonString();
+        value.value = defaultValue;
+        return applyIfAbsent(editor, object, key, value);
+    }
+
+    private boolean applyDefaultIfAbsent(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object, String key, boolean defaultValue) {
+        final TLRPC.TL_jsonBool value = new TLRPC.TL_jsonBool();
+        value.value = defaultValue;
+        return applyIfAbsent(editor, object, key, value);
+    }
+
+    private boolean applyIfAbsent(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object, String key, TLRPC.JSONValue value) {
+        for (int a = 0, N = object.value.size(); a < N; a++) {
+            if (key.equals(object.value.get(a).key)) return false;
+        }
+        final ConfigInternal configHandler = map.get(key);
+        if (configHandler == null) return false;
+        return configHandler.apply(editor, value);
     }
 
     public void load(SharedPreferences preferences) {
@@ -522,15 +576,15 @@ public class AppGlobalConfig {
         return config;
     }
 
-    private ConfigLongSet ofLongSet(String name) {
-        ConfigLongSet config = new ConfigLongSet(name);
+    private ConfigStringSet ofStringSet(String name, Set<String> defaultValue) {
+        ConfigStringSet config = new ConfigStringSet(name, defaultValue);
         map.put(name, config.handler);
 
         return config;
     }
 
-    private ConfigStringSet ofStringSet(String name, Set<String> defaultValue) {
-        ConfigStringSet config = new ConfigStringSet(name, defaultValue);
+    private ConfigLongSet ofLongSet(String name) {
+        ConfigLongSet config = new ConfigLongSet(name);
         map.put(name, config.handler);
 
         return config;

@@ -1378,11 +1378,141 @@ public sealed class TlGen_MessageAction : TlGen_Object {
     }
   }
 
+  public data class TL_messageActionWalletTonConnectRequest(
+    public val accepted: Boolean,
+    public val declined: Boolean,
+    public val session_id: Long,
+    public val expires: Int,
+    public val topic: String?,
+    public val trace_id: String?,
+    public val dapp_name: String?,
+  ) : TlGen_MessageAction() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (topic != null) result = result or 1U
+        if (trace_id != null) result = result or 2U
+        if (accepted) result = result or 4U
+        if (declined) result = result or 8U
+        if (dapp_name != null) result = result or 16U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(session_id)
+      stream.writeInt32(expires)
+      topic?.let { stream.writeString(it) }
+      trace_id?.let { stream.writeString(it) }
+      dapp_name?.let { stream.writeString(it) }
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x69B8C4BFU
+    }
+  }
+
   public data object TL_messageActionNoPaidMessagesTokenUsed : TlGen_MessageAction() {
     public const val MAGIC: UInt = 0xC1D2F1C6U
 
     public override fun serializeToStream(stream: OutputSerializedData) {
       stream.writeInt32(MAGIC.toInt())
+    }
+  }
+
+  public data class TL_messageActionGramTransfer(
+    public val comment_encrypted: Boolean,
+    public val amount: Long,
+    public val peer_address: String,
+    public val transaction_id: String,
+    public val comment: String?,
+    public val onramp_provider_name: String?,
+  ) : TlGen_MessageAction() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (comment != null) result = result or 1U
+        if (comment_encrypted) result = result or 2U
+        if (onramp_provider_name != null) result = result or 4U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(amount)
+      stream.writeString(peer_address)
+      stream.writeString(transaction_id)
+      comment?.let { stream.writeString(it) }
+      onramp_provider_name?.let { stream.writeString(it) }
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x34F87469U
+    }
+  }
+
+  public data class TL_messageActionStarGiftOnchainOffer(
+    public val accepted: Boolean,
+    public val declined: Boolean,
+    public val cancelled: Boolean,
+    public val expired: Boolean,
+    public val settled: Boolean,
+    public val buyer: Boolean,
+    public val cancelling: Boolean,
+    public val offer_id: Long,
+    public val gift: TlGen_StarGift,
+    public val amount: Long,
+    public val fee_bps: Int,
+    public val expires_at: Int,
+    public val offer_address: String,
+    public val buyer_refund: Long?,
+    public val fine: Long?,
+  ) : TlGen_MessageAction() {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (accepted) result = result or 1U
+        if (declined) result = result or 2U
+        if (cancelled) result = result or 4U
+        if (expired) result = result or 8U
+        if (buyer_refund != null) result = result or 16U
+        if (fine != null) result = result or 32U
+        if (settled) result = result or 64U
+        if (buyer) result = result or 128U
+        if (cancelling) result = result or 256U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(offer_id)
+      gift.serializeToStream(stream)
+      stream.writeInt64(amount)
+      stream.writeInt32(fee_bps)
+      stream.writeInt32(expires_at)
+      stream.writeString(offer_address)
+      buyer_refund?.let { stream.writeInt64(it) }
+      fine?.let { stream.writeInt64(it) }
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x444A6568U
+    }
+  }
+
+  public data class TL_messageActionBotInvite(
+    public val inviter_id: Long,
+  ) : TlGen_MessageAction() {
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt64(inviter_id)
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0xE509B17BU
     }
   }
 
@@ -2589,6 +2719,35 @@ public sealed class TlGen_MessageAction : TlGen_Object {
 
     public companion object {
       public const val MAGIC: UInt = 0xE6C31522U
+    }
+  }
+
+  public data class TL_messageActionGramTransfer_layer233(
+    public val comment_encrypted: Boolean,
+    public val amount: Long,
+    public val peer_address: String,
+    public val transaction_id: String,
+    public val comment: String?,
+  ) : TlGen_Object {
+    internal val flags: UInt
+      get() {
+        var result = 0U
+        if (comment != null) result = result or 1U
+        if (comment_encrypted) result = result or 2U
+        return result
+      }
+
+    public override fun serializeToStream(stream: OutputSerializedData) {
+      stream.writeInt32(MAGIC.toInt())
+      stream.writeInt32(flags.toInt())
+      stream.writeInt64(amount)
+      stream.writeString(peer_address)
+      stream.writeString(transaction_id)
+      comment?.let { stream.writeString(it) }
+    }
+
+    public companion object {
+      public const val MAGIC: UInt = 0x9329EA33U
     }
   }
 }

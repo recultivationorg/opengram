@@ -9,8 +9,14 @@ import org.telegram.tgnet.tl.TL_iv;
 
 public class MessageCustomParamsHelper {
 
+    private static boolean isCommentEncryptionPreparing(TLRPC.Message message) {
+        return message.action instanceof TLRPC.TL_messageActionGramTransfer
+                && ((TLRPC.TL_messageActionGramTransfer) message.action).comment_encrypted_preparing;
+    }
+
     public static boolean isEmpty(TLRPC.Message message) {
         return (
+            !isCommentEncryptionPreparing(message) &&
             message.voiceTranscription == null &&
             message.translatedVoiceTranscription == null &&
             !message.voiceTranscriptionOpen &&
@@ -22,6 +28,8 @@ public class MessageCustomParamsHelper {
             !message.voiceTranscriptionRated &&
             !message.voiceTranscriptionForce &&
             message.voiceTranscriptionId == 0 &&
+            !message.voiceTranscriptionLocal &&
+            message.voiceTranscriptionWords == null &&
             !message.premiumEffectWasPlayed &&
             message.originalLanguage == null &&
             message.translatedToLanguage == null &&
@@ -40,6 +48,8 @@ public class MessageCustomParamsHelper {
         toMessage.voiceTranscriptionForce = fromMessage.voiceTranscriptionForce;
         toMessage.voiceTranscriptionRated = fromMessage.voiceTranscriptionRated;
         toMessage.voiceTranscriptionId = fromMessage.voiceTranscriptionId;
+        toMessage.voiceTranscriptionLocal = fromMessage.voiceTranscriptionLocal;
+        toMessage.voiceTranscriptionWords = fromMessage.voiceTranscriptionWords;
         toMessage.premiumEffectWasPlayed = fromMessage.premiumEffectWasPlayed;
         toMessage.originalLanguage = fromMessage.originalLanguage;
         toMessage.translatedToLanguage = fromMessage.translatedToLanguage;
@@ -114,6 +124,9 @@ public class MessageCustomParamsHelper {
             flags = setFlag(flags, FLAG_12, message.translatedSummaryLanguage != null);
 
             flags = setFlag(flags, FLAG_13, message.translatedRichMessage != null);
+            flags = setFlag(flags, FLAG_14, isCommentEncryptionPreparing(message));
+            flags = setFlag(flags, FLAG_15, message.voiceTranscriptionLocal);
+            flags = setFlag(flags, FLAG_16, message.voiceTranscriptionWords != null);
         }
 
         @Override
@@ -166,6 +179,12 @@ public class MessageCustomParamsHelper {
             if (hasFlag(flags, FLAG_13)) {
                 message.translatedRichMessage.serializeToStream(stream);
             }
+            if (hasFlag(flags, FLAG_16)) {
+                stream.writeInt32(message.voiceTranscriptionWords.length);
+                for (int w : message.voiceTranscriptionWords) {
+                    stream.writeInt32(w);
+                }
+            }
         }
 
         @Override
@@ -215,6 +234,16 @@ public class MessageCustomParamsHelper {
             }
             if (hasFlag(flags, FLAG_13)) {
                 message.translatedRichMessage = TL_iv.RichMessage.TLdeserialize(stream, stream.readInt32(exception), exception);
+            }
+            message.voiceTranscriptionLocal = hasFlag(flags, FLAG_15);
+            if (hasFlag(flags, FLAG_16)) {
+                final int n = stream.readInt32(exception);
+                message.voiceTranscriptionWords = new int[n];
+                for (int i = 0; i < n; i++) {
+                    message.voiceTranscriptionWords[i] = stream.readInt32(exception);
+                }
+            } else {
+                message.voiceTranscriptionWords = null;
             }
         }
 
