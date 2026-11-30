@@ -14,6 +14,7 @@ import android.widget.FrameLayout;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OpengramContentFilter;
 import org.telegram.messenger.OpengramSnapshotFile;
 import org.telegram.messenger.OpengramStrongBox;
@@ -31,7 +32,7 @@ import org.telegram.ui.Components.UniversalRecyclerView;
 
 import java.util.ArrayList;
 
-public class OpengramContentFilterActivity extends BaseFragment {
+public class OpengramContentFilterActivity extends BaseFragment implements NotificationCenter.NotificationCenterDelegate {
 
     private static final int ROW_ENABLE = 1;
     private static final int ROW_ADD_KEYWORD = 2;
@@ -42,6 +43,25 @@ public class OpengramContentFilterActivity extends BaseFragment {
     private static final int ROW_KEYWORD = 100;
 
     private UniversalRecyclerView listView;
+
+    @Override
+    public boolean onFragmentCreate() {
+        getNotificationCenter().addObserver(this, NotificationCenter.messageFilterChanged);
+        return super.onFragmentCreate();
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        getNotificationCenter().removeObserver(this, NotificationCenter.messageFilterChanged);
+        super.onFragmentDestroy();
+    }
+
+    @Override
+    public void didReceivedNotification(int id, int account, Object... args) {
+        if (id == NotificationCenter.messageFilterChanged && listView != null && listView.adapter != null) {
+            listView.adapter.update(true);
+        }
+    }
 
     @Override
     public View createView(Context context) {

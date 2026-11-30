@@ -439,6 +439,27 @@ public class OpengramRemoteDeletionTest {
         assertFalse(OpengramRemoteDeletion.isMarked(0, 3L, 4));
     }
 
+    @Test
+    public void unloadedMainThreadLookupDoesNotDropAMark() throws Exception {
+        assertTrue(OpengramRemoteDeletion.enable(0, OpengramSnapshotFile.MODE_PLAINTEXT));
+        ArrayList<Integer> ids = new ArrayList<>();
+        ids.add(4);
+        assertTrue(OpengramRemoteDeletion.markMessages(0, 3L, ids));
+        byte[] before = Files.readAllBytes(snapshotFile().toPath());
+        OpengramRemoteDeletion.dropMemoryForTest();
+        OpengramRemoteDeletion.forceMainThread = true;
+
+        assertFalse(OpengramRemoteDeletion.ready(0));
+        assertFalse(OpengramRemoteDeletion.isMarked(0, 3L, 4));
+        assertTrue(OpengramRemoteDeletion.kept(0).isEmpty());
+        assertArrayEquals(before, Files.readAllBytes(snapshotFile().toPath()));
+
+        OpengramRemoteDeletion.runPendingLoadForTest();
+        assertTrue(OpengramRemoteDeletion.ready(0));
+        assertTrue(OpengramRemoteDeletion.isMarked(0, 3L, 4));
+        assertEquals(Arrays.asList(4), OpengramRemoteDeletion.kept(0).messages.get(3L));
+    }
+
     private File snapshotFile() {
         return new File(directory, "opengram-deletions-" + hook.clientUserId + ".bin");
     }

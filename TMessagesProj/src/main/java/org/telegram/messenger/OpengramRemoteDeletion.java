@@ -145,8 +145,14 @@ public final class OpengramRemoteDeletion {
         if (!validAccount(account)) {
             return kept;
         }
-        if (!loadSnapshot(account)) {
-            return kept;
+        if (!ready(account)) {
+            if (onMainThread()) {
+                scheduleLoad(account);
+                return kept;
+            }
+            if (!loadSnapshot(account)) {
+                return kept;
+            }
         }
         synchronized (lock) {
             State state = stateLocked(account);
@@ -725,7 +731,7 @@ public final class OpengramRemoteDeletion {
             }
             state.loading = true;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        Runnable load = () -> {
             try {
                 loadSnapshot(account);
             } finally {
@@ -734,15 +740,50 @@ public final class OpengramRemoteDeletion {
                 }
                 notifyMarked(account);
             }
-        });
+        };
+        if (hook != null) {
+            pendingLoadForTest = load;
+            return;
+        }
+        Utilities.globalQueue.postRunnable(load);
+    }
+
+    public static boolean ready(int account) {
+        if (!validAccount(account)) {
+            return false;
+        }
+        synchronized (lock) {
+            State state = stateLocked(account);
+            return state.loaded && state.clientUserId == clientUserId(account) && !state.error;
+        }
     }
 
     private static boolean onMainThread() {
+        if (forceMainThread) {
+            return true;
+        }
         try {
             Looper main = Looper.getMainLooper();
             return main != null && Looper.myLooper() == main;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    static boolean forceMainThread;
+    static Runnable pendingLoadForTest;
+
+    static void runPendingLoadForTest() {
+        Runnable load = pendingLoadForTest;
+        pendingLoadForTest = null;
+        if (load != null) {
+            load.run();
+        }
+    }
+
+    static void dropMemoryForTest() {
+        for (int i = 0; i < states.length; i++) {
+            states[i] = null;
         }
     }
 
@@ -884,6 +925,8 @@ public final class OpengramRemoteDeletion {
     static void resetForTest() {
         hook = null;
         directoryOverride = null;
+        forceMainThread = false;
+        pendingLoadForTest = null;
         for (int i = 0; i < states.length; i++) {
             states[i] = null;
         }

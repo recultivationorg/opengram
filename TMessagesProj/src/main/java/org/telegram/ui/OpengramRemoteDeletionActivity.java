@@ -119,6 +119,10 @@ public class OpengramRemoteDeletionActivity extends BaseFragment {
     }
 
     private void confirmDisable() {
+        if (!OpengramRemoteDeletion.ready(currentAccount)) {
+            OpengramRemoteDeletion.preload(currentAccount);
+            return;
+        }
         OpengramRemoteDeletion.KeptMessages kept = OpengramRemoteDeletion.kept(currentAccount);
         if (kept.isEmpty() || getParentActivity() == null) {
             OpengramRemoteDeletion.disable(currentAccount);
@@ -143,6 +147,10 @@ public class OpengramRemoteDeletionActivity extends BaseFragment {
 
     private void openExportPicker() {
         if (exporting || getParentActivity() == null) {
+            return;
+        }
+        if (!OpengramRemoteDeletion.ready(currentAccount)) {
+            OpengramRemoteDeletion.preload(currentAccount);
             return;
         }
         if (OpengramRemoteDeletion.kept(currentAccount).isEmpty()) {

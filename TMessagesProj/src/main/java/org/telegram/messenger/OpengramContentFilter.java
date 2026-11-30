@@ -1093,9 +1093,6 @@ public final class OpengramContentFilter {
         if (id == 0 && message.messageOwner != null) {
             id = message.getDialogId();
         }
-        if (concealWhileLoading(account, id, message)) {
-            return true;
-        }
         boolean hiddenRepost = isHiddenRepost(account, message);
         boolean excluded = isExcluded(account, id);
         if (hiddenRepost || excluded) {
@@ -1143,8 +1140,12 @@ public final class OpengramContentFilter {
         if (dialogId >= 0) {
             return false;
         }
-        if (hideWhileLoading(account)) {
-            return true;
+        if (!answered(account)) {
+            if (onMainThread()) {
+                scheduleLoad(account);
+                return false;
+            }
+            loadSnapshot(account);
         }
         if (phase(account) != Phase.READY) {
             return false;
@@ -1526,7 +1527,7 @@ public final class OpengramContentFilter {
             }
             state.loading = true;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        Runnable load = () -> {
             try {
                 loadSnapshot(account);
             } finally {
@@ -1540,46 +1541,22 @@ public final class OpengramContentFilter {
                     });
                 }
             }
-        });
+        };
+        if (hook != null) {
+            pendingLoadForTest = load;
+            return;
+        }
+        Utilities.globalQueue.postRunnable(load);
     }
 
-    private static boolean hideWhileLoading(int account) {
+    private static boolean answered(int account) {
         if (!validAccount(account) || !filterOn(account)) {
-            return false;
+            return true;
         }
         synchronized (lock) {
             State state = stateLocked(account);
-            if (state.loaded && state.clientUserId == clientUserId(account) && state.mode == filterMode(account)) {
-                return false;
-            }
+            return state.loaded && state.clientUserId == clientUserId(account) && state.mode == filterMode(account);
         }
-        if (onMainThread()) {
-            scheduleLoad(account);
-            return true;
-        }
-        loadSnapshot(account);
-        return false;
-    }
-
-    private static boolean concealWhileLoading(int account, long dialogId, MessageObject message) {
-        if (!hideWhileLoading(account)) {
-            return false;
-        }
-        if (dialogId < 0) {
-            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
-            if (chat != null) {
-                return chat.broadcast;
-            }
-            return message == null || message.localChannel || !message.localSupergroup;
-        }
-        if (DialogObject.isEncryptedDialog(dialogId)) {
-            return false;
-        }
-        if (DialogObject.isUserDialog(dialogId)) {
-            TLRPC.User user = MessagesController.getInstance(account).getUser(dialogId);
-            return user == null || user.bot;
-        }
-        return false;
     }
 
     private static boolean matchesAccount(State state, int account) {
@@ -1651,6 +1628,9 @@ public final class OpengramContentFilter {
     }
 
     private static boolean onMainThread() {
+        if (forceMainThread) {
+            return true;
+        }
         try {
             Looper main = Looper.getMainLooper();
             return main != null && Looper.myLooper() == main;
@@ -1659,9 +1639,28 @@ public final class OpengramContentFilter {
         }
     }
 
+    static boolean forceMainThread;
+    static Runnable pendingLoadForTest;
+
+    static void runPendingLoadForTest() {
+        Runnable load = pendingLoadForTest;
+        pendingLoadForTest = null;
+        if (load != null) {
+            load.run();
+        }
+    }
+
+    static void dropMemoryForTest() {
+        for (int i = 0; i < states.length; i++) {
+            states[i] = null;
+        }
+    }
+
     static void resetForTest() {
         hook = null;
         directoryOverride = null;
+        forceMainThread = false;
+        pendingLoadForTest = null;
         for (int i = 0; i < states.length; i++) {
             states[i] = null;
         }

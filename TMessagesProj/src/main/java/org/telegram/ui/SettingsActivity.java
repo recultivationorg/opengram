@@ -202,6 +202,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private NotificationCenter.ObserversGroup observersGroup;
+    private NotificationCenter.ObserversGroup accountObservers;
 
     @Override
     public boolean onFragmentCreate() {
@@ -209,12 +210,19 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             observersGroup.removeAllObservers();
             observersGroup = null;
         }
+        if (accountObservers != null) {
+            accountObservers.removeAllObservers();
+            accountObservers = null;
+        }
 
         observersGroup = NotificationCenter.getGlobalInstance()
             .createObserversGroup(this)
             .add(NotificationCenter.updateInterfaces)
             .add(NotificationCenter.starBalanceUpdated)
             .add(NotificationCenter.newSuggestionsAvailable);
+        accountObservers = getNotificationCenter()
+            .createObserversGroup(this)
+            .add(NotificationCenter.messageFilterChanged);
 
         if (arguments != null) {
             hasMainTabs = arguments.getBoolean("hasMainTabs", false);
@@ -531,6 +539,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             observersGroup.removeAllObservers();
             observersGroup = null;
         }
+        if (accountObservers != null) {
+            accountObservers.removeAllObservers();
+            accountObservers = null;
+        }
     }
 
     @Override
@@ -544,6 +556,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             setInfo();
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (listView != null) {
+                listView.adapter.update(true);
+            }
+        } else if (id == NotificationCenter.messageFilterChanged) {
+            if (listView != null && listView.adapter != null) {
                 listView.adapter.update(true);
             }
         }

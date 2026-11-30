@@ -468,6 +468,26 @@ public class OpengramContentFilterTest {
         assertEquals(Collections.singletonList("beta"), OpengramContentFilter.keywords(0));
     }
 
+    @Test
+    public void unloadedMainThreadLookupDoesNotHideAGroup() throws Exception {
+        OpengramContentFilter.Hook hook = filterHook(sealer);
+        File file = new File(directory, "opengram-filter-" + hook.clientUserId + ".bin");
+        ArrayList<Long> channels = new ArrayList<>();
+        channels.add(-100L);
+        assertTrue(OpengramContentFilter.writeFilter(file, OpengramSnapshotFile.MODE_STRONGBOX, hook.clientUserId, Collections.<String>emptyList(), channels, Collections.<Long>emptyList(), sealer));
+        OpengramContentFilter.dropMemoryForTest();
+        OpengramContentFilter.forceMainThread = true;
+
+        assertEquals(OpengramContentFilter.Phase.LOADING, OpengramContentFilter.phase(0));
+        assertFalse(OpengramContentFilter.isHiddenChannel(0, -50L));
+        assertFalse(OpengramContentFilter.isHiddenChannel(0, -100L));
+
+        OpengramContentFilter.runPendingLoadForTest();
+        assertEquals(OpengramContentFilter.Phase.READY, OpengramContentFilter.phase(0));
+        assertFalse(OpengramContentFilter.isHiddenChannel(0, -50L));
+        assertTrue(OpengramContentFilter.isHiddenChannel(0, -100L));
+    }
+
     private OpengramContentFilter.Hook filterHook(OpengramSnapshotFile.Sealer snapshotSealer) {
         OpengramContentFilter.Hook hook = new OpengramContentFilter.Hook();
         hook.clientUserId = 7L;

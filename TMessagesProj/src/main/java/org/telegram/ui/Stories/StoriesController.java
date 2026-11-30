@@ -164,6 +164,32 @@ public class StoriesController {
         };
 
         draftsController = new DraftsController(currentAccount);
+        NotificationCenter.getInstance(currentAccount).addObserver(filterLoadedDelegate, NotificationCenter.messageFilterChanged);
+    }
+
+    private final NotificationCenter.NotificationCenterDelegate filterLoadedDelegate = (id, account, args) -> {
+        if (id == NotificationCenter.messageFilterChanged) {
+            applyLoadedHiddenChannels();
+        }
+    };
+
+    private void applyLoadedHiddenChannels() {
+        ArrayList<Long> hidden = new ArrayList<>();
+        for (int i = 0; i < allStoriesMap.size(); i++) {
+            long dialogId = allStoriesMap.keyAt(i);
+            if (OpengramContentFilter.isHiddenChannel(currentAccount, dialogId)) {
+                hidden.add(dialogId);
+            }
+        }
+        for (int i = 0; i < dialogListStories.size(); i++) {
+            long dialogId = DialogObject.getPeerDialogId(dialogListStories.get(i).peer);
+            if (OpengramContentFilter.isHiddenChannel(currentAccount, dialogId) && !hidden.contains(dialogId)) {
+                hidden.add(dialogId);
+            }
+        }
+        for (int i = 0; i < hidden.size(); i++) {
+            removeHiddenChannel(hidden.get(i));
+        }
     }
 
     private TL_stories.TL_storiesStealthMode readStealthMode(String string) {

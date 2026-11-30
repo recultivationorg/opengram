@@ -335,6 +335,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             if (messageObject != null && (messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGiveaway || messageObject.messageOwner.media instanceof TLRPC.TL_messageMediaGiveawayResults)) {
                 setMessageObject(messageObject, currentMessagesGroup, pinnedBottom, pinnedTop, firstInChat);
             }
+        } else if (id == NotificationCenter.remoteDeletionMarked) {
+            updateRemoteDeletion();
         }
     }
 
@@ -5865,7 +5867,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             .addGlobal(NotificationCenter.startSpoilers)
             .addGlobal(NotificationCenter.stopSpoilers)
             .addGlobal(NotificationCenter.emojiLoaded)
-            .addGlobal(NotificationCenter.didUpdatePremiumGiftStickers);
+            .addGlobal(NotificationCenter.didUpdatePremiumGiftStickers)
+            .add(NotificationCenter.remoteDeletionMarked);
 
         if (currentMessageObject != null) {
             currentMessageObject.animateComments = false;
