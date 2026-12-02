@@ -87,7 +87,7 @@ public class BalanceCloud extends LinearLayout implements NotificationCenter.Not
                 new StarsIntroActivity.StarsOptionsSheet(getContext(), resourcesProvider).show();
             }), true, dp(8f / 3f), dp(1)));
         } else if (currency == AmountUtils.Currency.TON) {
-            textView1.setText(StarsIntroActivity.replaceStarsWithPlain(true, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.Gift2MessageStarsInfoTON, balance.asDecimalString())), .60f, coloredImageSpansTon));
+            textView1.setText(StarsIntroActivity.replaceStarsWithPlain(true, AndroidUtilities.replaceTags(LocaleController.formatString(R.string.Gift2MessageStarsInfoTON, walletTon ? balance.round(2).asFormatString(',') : balance.asDecimalString())), .60f, coloredImageSpansTon));
             coloredImageSpansTon[0].setColorKey(Theme.key_undo_cancelColor);
 
             final StringBuilder sb = new StringBuilder(10);

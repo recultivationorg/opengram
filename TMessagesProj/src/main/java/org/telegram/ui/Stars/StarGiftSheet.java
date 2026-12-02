@@ -1288,7 +1288,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final MessagesController m = MessagesController.getInstance(currentAccount);
                 button.setLoading(true);
                 MessagesController.getInstance(currentAccount).getBoostsController().getBoostsStats(did, boostsStatus -> {
-                    if (boostsStatus == null || boostsStatus.level >= m.channelEmojiStatusLevelMin) {
+                    if (boostsStatus == null || boostsStatus.level >= m.config.channelEmojiStatusLevelMin.get()) {
                         button.setLoading(false);
                         toggleWear(true);
                     } else {
@@ -4187,7 +4187,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         final boolean hosting = gift != null && gift.host_id != null;
         if (hosting && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             beforeTableTextView.setVisibility(View.VISIBLE);
             ThemeBind.textColor(beforeTableTextView, Theme.key_dialogTextGray2, resourcesProvider);
@@ -4197,7 +4197,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         if (!hosting && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             afterTableTextView.setVisibility(View.VISIBLE);
         } else {
@@ -4759,7 +4759,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         final long from_id = DialogObject.getPeerDialogId(savedStarGift.from_id);
         final boolean fromBot = UserObject.isBot(MessagesController.getInstance(currentAccount).getUser(from_id));
-        final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - savedStarGift.date);
+        final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - savedStarGift.date);
         final long selfId = UserConfig.getInstance(currentAccount).getClientUserId();
         final long fromId = (savedStarGift.flags & 2) != 0 ? from_id : UserObject.ANONYMOUS;
         final boolean isForChannel = dialogId < 0;
@@ -4911,7 +4911,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             ThemeBind.textColor(beforeTableTextView, Theme.key_text_RedBold, resourcesProvider);
         } else if (hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             beforeTableTextView.setVisibility(View.VISIBLE);
             ThemeBind.textColor(beforeTableTextView, Theme.key_dialogTextGray2, resourcesProvider);
@@ -4927,7 +4927,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         if (!hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             afterTableTextView.setVisibility(View.VISIBLE);
         } else if (myProfile && isMine(currentAccount, dialogId)) {
@@ -5308,7 +5308,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         } else if (hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             beforeTableTextView.setVisibility(View.VISIBLE);
             beforeTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
             ThemeBind.textColor(beforeTableTextView, Theme.key_dialogTextGray2, resourcesProvider);
         } else if (TextUtils.isEmpty(owner_address) && TextUtils.isEmpty(gift_address) && name_hidden && !self) {
@@ -5326,7 +5326,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         if (!hosted && !TextUtils.isEmpty(owner_address) && !TextUtils.isEmpty(gift_address)) {
             afterTableTextView.setVisibility(View.VISIBLE);
             afterTableTextView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.Gift2InBlockchain), () -> {
-                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).tonBlockchainExplorerUrl + gift_address);
+                Browser.openUrlInSystemBrowser(getContext(), MessagesController.getInstance(currentAccount).config.tonBlockchainExplorerUrl.get() + gift_address);
             }), true, dp(8f / 3f), dp(.66f)));
         } else if (!converted && !refunded && stargift != null && isMine(currentAccount, getDialogId()) && auctionPeer == null) {
             afterTableTextView.setVisibility(View.VISIBLE);
@@ -5532,12 +5532,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final boolean out = messageObject.isOutOwner();
                 final boolean self = messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
                 final int date = messageObject.messageOwner.date;
-                final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+                final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
                 return (!isForChannel || action.peer != null && isMineWithActions(currentAccount, DialogObject.getPeerDialogId(action.peer))) && !action.converted && action.convert_stars > 0 && within > 0;
             }
         } else if (savedStarGift != null) {
             final int date = savedStarGift.date;
-            final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+            final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
             return isMineWithActions(currentAccount, dialogId) && (savedStarGift.flags & (dialogId < 0 ? 2048 : 8)) != 0 && (savedStarGift.flags & 16) != 0 && (savedStarGift.flags & 2) != 0 && within > 0;
         }
         return false;
@@ -5552,12 +5552,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 final boolean out = messageObject.isOutOwner();
                 final boolean self = messageObject.getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId();
                 final int date = messageObject.messageOwner.date;
-                final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+                final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
                 return (!isForChannel && (!out || self) || action.peer != null && isMineWithActions(currentAccount, DialogObject.getPeerDialogId(action.peer))) && !action.converted && action.convert_stars > 0 && within > 0;
             }
         } else if (savedStarGift != null) {
             final int date = savedStarGift.date;
-            final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+            final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
             return isMineWithActions(currentAccount, dialogId) && (savedStarGift.flags & (dialogId < 0 ? 2048 : 8)) != 0 && (savedStarGift.flags & 16) != 0 && (savedStarGift.flags & 2) != 0 && within > 0;
         }
         return false;
@@ -5600,7 +5600,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         } else {
             return;
         }
-        final int within = MessagesController.getInstance(currentAccount).stargiftsConvertPeriodMax - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
+        final int within = (int) MessagesController.getInstance(currentAccount).config.stargiftsConvertPeriodMax.getSeconds() - (ConnectionsManager.getInstance(currentAccount).getCurrentTime() - date);
         final int withinDays = Math.max(1, within / (60 * 60 * 24));
         new AlertDialog.Builder(getContext(), resourcesProvider)
             .setTitle(getString(R.string.Gift2ConvertTitle))
@@ -7358,7 +7358,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             if (form == null) return;
             final PaymentFormState initial = new PaymentFormState(currency, form);
 
-            new ResaleBuyTransferAlert(getContext(), resourcesProvider, gift, initial, currentAccount, to, getGiftName(), false, (state, progress) -> {
+            final ResaleBuyTransferAlert alert = new ResaleBuyTransferAlert(getContext(), resourcesProvider, gift, initial, currentAccount, to, getGiftName(), false, (state, progress) -> {
                 progress.init();
                 StarsController.getInstance(currentAccount, state.currency).buyResellingGift(state.form, gift, to, message, hideMyName, (status, err) -> {
                     progress.end();
@@ -8181,6 +8181,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
         public final AlertDialog alertDialog;
         private final @Nullable HorizontalRoundTabsLayout currencyTabsView;
         private final TextView textInfoView;
+        private Runnable payFromWallet;
         private BalanceCloud balanceCloud;
         private TextView positiveButton;
         private FrameLayout rootView;
@@ -8289,6 +8290,12 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             alertDialog = new AlertDialog.Builder(context, resourcesProvider)
                 .setView(frameView)
                 .setPositiveButton("_", (di, w) -> {
+                    if (isGramsOnchain()) {
+                        // the wallet's own sheets quote the amount and check its balance
+                        di.dismiss();
+                        payFromWallet.run();
+                        return;
+                    }
                     PaymentFormState state = forms.get(selectedCurrency);
                     if (state == null) {
                         return;
@@ -8302,7 +8309,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                         if (selectedCurrency == AmountUtils.Currency.STARS) {
                             new StarsIntroActivity.StarsNeededSheet(context, resourcesProvider, state.amount.asDecimal(), StarsIntroActivity.StarsNeededSheet.TYPE_STAR_GIFT_BUY_RESALE, null, null, 0).show();
                         } else if (selectedCurrency == AmountUtils.Currency.TON){
-                            new TONIntroActivity.StarsNeededSheet(context, resourcesProvider, state.amount, true, null).show();
+                            new TONIntroActivity.StarsNeededSheet(context, resourcesProvider, state.amount, null).show();
                         }
                         return;
                     }
@@ -8325,7 +8332,11 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             balanceCloud = alertDialog.getStarsBalanceCloud();
             rootView = alertDialog.getFullscreenContainerView();
 
-            if (rootView != null && canSwitchToTON) {
+            if (currencyTabsView != null && payFromWallet == null) {
+                currencyTabsView.setVisibility(View.GONE);
+                selectedCurrency = AmountUtils.Currency.STARS;
+            }
+            if (rootView != null && canSwitchToTON && payFromWallet != null) {
                 tonHint = new HintView2(context, HintView2.DIRECTION_BOTTOM)
                         .setMultilineText(true)
                         .setTextAlign(Layout.Alignment.ALIGN_NORMAL)
@@ -8340,11 +8351,13 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
 
         private void onUpdateCurrency(boolean animated) {
             final AmountUtils.Currency currency = selectedCurrency;
-            final PaymentFormState state = forms.get(currency);
+            final boolean onchain = isGramsOnchain();
+            final PaymentFormState state = onchain ? null : forms.get(currency);
 
-            textInfoView.animate().alpha(state != null ? 1f : 0.25f).start();
-            textInfoView.setEnabled(state != null);
-            positiveButton.setEnabled(state != null);
+            textInfoView.animate().alpha(state != null || onchain ? 1f : 0.25f).start();
+            textInfoView.setEnabled(state != null || onchain);
+            positiveButton.setEnabled(state != null || onchain);
+            balanceCloud.setWalletTon(payFromWallet != null, false);
             balanceCloud.setCurrency(currency, animated);
             if (currencyTabsView != null) {
                 currencyTabsView.setSelectedIndex(currency == AmountUtils.Currency.TON ? 1 : 0, animated);
@@ -8368,7 +8381,16 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 lastPositiveButtonProgress = null;
             }
 
-            if (state != null) {
+            if (onchain) {
+                // the listing's price in Grams; the wallet's sheet quotes the exact amount by the current rate
+                final String amount = gift.getResellAmount(AmountUtils.Currency.TON).asFormatString();
+                final boolean isSelf = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
+                positiveButton.setText(replaceStars(true, LocaleController.formatString(R.string.Gift2BuyDoPrice2TON, amount)));
+                textInfoView.setText(AndroidUtilities.replaceTags(isSelf ?
+                    LocaleController.formatString(R.string.Gift2BuyPriceSelfTextTON, amount, giftName) :
+                    LocaleController.formatString(R.string.Gift2BuyPriceTextTON, amount, giftName, DialogObject.getShortName(dialogId))
+                ));
+            } else if (state != null) {
                 final boolean isSelf = dialogId == UserConfig.getInstance(currentAccount).getClientUserId();
 
                 if (state.currency == AmountUtils.Currency.STARS) {

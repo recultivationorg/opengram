@@ -37,7 +37,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
-import org.telegram.messenger.browser.Browser;
 import org.telegram.messenger.utils.tlutils.AmountUtils;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_stars;
@@ -74,7 +73,6 @@ import org.telegram.ui.Stars.ExplainStarsSheet;
 import org.telegram.ui.Stars.StarsController;
 import org.telegram.ui.Stars.StarsIntroActivity;
 import org.telegram.ui.Stories.recorder.ButtonWithCounterView;
-import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.bots.ChannelAffiliateProgramsFragment;
 
 import java.util.ArrayList;
@@ -113,10 +111,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
     private AnimatedTextView starBalanceTextView;
     private AnimatedTextView starBalanceTitleView;
 
-    private FrameLayout oneButtonsLayout;
-    private ButtonWithCounterView buyButton;
-    private LinearLayout twoButtonsLayout;
-    private ButtonWithCounterView topUpButton;
+    private LinearLayout buttonsLayout;
     private ButtonWithCounterView withdrawButton;
 
     public static boolean allowTopUp() {
@@ -317,16 +312,8 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         ThemeBind.textColor(starBalanceTitleView, Theme.key_windowBackgroundWhiteGrayText2, resourceProvider);
         balanceLayout.addView(starBalanceTitleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 20, Gravity.CENTER, 24, 0, 24, 8));
 
-        FrameLayout buttonsLayout = new FrameLayout(getContext());
-
-        oneButtonsLayout = new FrameLayout(getContext()) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (twoButtons) return false;
-                return super.dispatchTouchEvent(ev);
-            }
-        };
-        buttonsLayout.addView(oneButtonsLayout);
+        buttonsLayout = new LinearLayout(getContext());
+        buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
 
         if (allowTopUp) {
             buyButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
@@ -371,12 +358,8 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
 
         balanceLayout.addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 6, 20, 4));
 
-        oneButtonsLayout.animate().cancel();
-        twoButtonsLayout.animate().cancel();
-        twoButtonsLayout.setAlpha(twoButtons ? 1.0f : 0.0f);
-        oneButtonsLayout.setAlpha(twoButtons ? 0.0f : 1.0f);
-        twoButtonsLayout.setVisibility(twoButtons ? View.VISIBLE : View.GONE);
-        oneButtonsLayout.setVisibility(twoButtons ? View.GONE : View.VISIBLE);
+        buttonsLayout.setAlpha(buttonsShown ? 1.0f : 0.0f);
+        buttonsLayout.setVisibility(buttonsShown ? View.VISIBLE : View.GONE);
 
         updateBalance();
 
@@ -433,12 +416,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
                 })
                 .start();
         } else {
-            oneButtonsLayout.animate().cancel();
-            twoButtonsLayout.animate().cancel();
-            twoButtonsLayout.setAlpha(two ? 1.0f : 0.0f);
-            oneButtonsLayout.setAlpha(two ? 0.0f : 1.0f);
-            twoButtonsLayout.setVisibility(two ? View.VISIBLE : View.GONE);
-            oneButtonsLayout.setVisibility(two ? View.GONE : View.VISIBLE);
+            buttonsLayout.setAlpha(show ? 1.0f : 0.0f);
         }
     }
 
@@ -759,7 +737,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
 
         private final HeaderView headerView;
         private final FrameLayout footerView;
-        private final ButtonWithCounterView topUpButton;
+        private final ButtonWithCounterView closeButton;
         private Runnable whenPurchased;
 
         private int lastThemedBackgroundColor;
@@ -834,7 +812,6 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             Context context,
             Theme.ResourcesProvider resourcesProvider,
             AmountUtils.Amount requiredAmount,
-            boolean canToUpFragment,
             Runnable whenPurchased
         ) {
             super(context, null, false, false, false, resourcesProvider);
@@ -866,26 +843,16 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             headerView.titleView.setText(formatString(R.string.TonNeededTitle,
                 AmountUtils.Amount.fromNano(requiredAmount.asNano() - balance.asNano(), AmountUtils.Currency.TON).asFormatString()));
 
-            headerView.subtitleView.setText(AndroidUtilities.replaceTags(getString(R.string.FragmentAddFunds)));
-            headerView.subtitleView.setMaxWidth(HintView2.cutInFancyHalf(headerView.subtitleView.getText(), headerView.subtitleView.getPaint()));
+            // Gram are never topped up via Fragment: no hint on where to add funds, the sheet only closes.
+            headerView.subtitleView.setVisibility(View.GONE);
             actionBar.setTitle(getTitle());
 
             footerView = new FrameLayout(context);
 
-            topUpButton = new ButtonWithCounterView(getContext(), getResourcesProvider());
-            footerView.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 10, 20, 20));
-
-            if (canToUpFragment || allowTopUp()) {
-                topUpButton.setText(getString(R.string.TopUpViaFragment), false);
-                topUpButton.setOnClickListener(v -> {
-                    Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
-                });
-            } else {
-                topUpButton.setText(getString(R.string.Close), false);
-                topUpButton.setOnClickListener(v -> {
-                   dismiss();
-                });
-            }
+            closeButton = new ButtonWithCounterView(getContext(), getResourcesProvider()).setRound();
+            footerView.addView(closeButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 24, 20, 20));
+            closeButton.setText(getString(R.string.Close), false);
+            closeButton.setOnClickListener(v -> dismiss());
 
             if (adapter != null) {
                 adapter.update(false);
