@@ -12744,6 +12744,9 @@ public class MessageObject {
             return true;
         }
         int maxReactionsCount = MessagesController.getInstance(currentAccount).getMaxUserReactionsCount();
+        if (!UserConfig.getInstance(currentAccount).isPremium() && getDialogId() == UserConfig.getInstance(currentAccount).getClientUserId()) {
+            maxReactionsCount = MessagesController.getInstance(currentAccount).config.reactionsUserMaxPremium.get();
+        }
 
         if (!choosenReactions.isEmpty() && choosenReactions.contains(newReaction)) {
             if (newReaction != null) {

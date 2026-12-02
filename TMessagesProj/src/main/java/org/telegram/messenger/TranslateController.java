@@ -992,17 +992,6 @@ public class TranslateController extends BaseController {
                 loadingSummarizations.remove(id);
                 callback.run(res);
             } else if (err != null) {
-                if ("SUMMARY_FLOOD_PREMIUM".equalsIgnoreCase(err.text)) {
-                    final BaseFragment lastFragment = LaunchActivity.getSafeLastFragment();
-                    if (lastFragment != null) {
-                        BulletinFactory.of(lastFragment)
-                            .createSimpleBulletin(R.raw.star_premium_2, getString(R.string.SummaryLimit), getString(R.string.SummaryLimitUpgrade), () -> {
-                                lastFragment.presentFragment(new PremiumPreviewFragment("summarize_limit"));
-                            })
-                            .setDuration(Bulletin.DURATION_PROLONG)
-                            .show(true);
-                    }
-                }
                 loadingSummarizations.remove(id);
                 callback.run(null);
             }

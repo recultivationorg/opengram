@@ -3874,6 +3874,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             }
             return;
         }
+        if (messageObject.getDialogId() == getUserConfig().getClientUserId() && !getUserConfig().isPremium()) {
+            if (messageObject.messageOwner.reactions != null) {
+                messageObject.messageOwner.reactions.reactions_as_tags = true;
+            }
+            if (addToRecent && addedReaction != null) {
+                MediaDataController.getInstance(currentAccount).recentReactions.add(0, ReactionsUtils.toTLReaction(addedReaction));
+            }
+            getMessagesStorage().updateMessageReactions(messageObject.getDialogId(), messageObject.getId(), messageObject.messageOwner.reactions);
+            if (callback != null) {
+                AndroidUtilities.runOnUIThread(callback);
+            }
+            return;
+        }
         TLRPC.TL_messages_sendReaction req = new TLRPC.TL_messages_sendReaction();
         if (messageObject.messageOwner.isThreadMessage && messageObject.messageOwner.fwd_from != null) {
             req.peer = getMessagesController().getInputPeer(messageObject.getFromChatId());

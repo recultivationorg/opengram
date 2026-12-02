@@ -5562,7 +5562,7 @@ public class MessagesStorage extends BaseController {
                     cursor = null;
                 }
                 database.commitTransaction();
-                if (dialogId == selfId && pastReactions != null) {
+                if (dialogId == selfId && (pastReactions != null || reactions != null && reactions.reactions_as_tags)) {
                     onReactionsUpdate(topicId, pastReactions, reactions);
                 }
             } catch (Exception e) {
@@ -5650,7 +5650,7 @@ public class MessagesStorage extends BaseController {
     }
 
     private void onReactionsUpdate(long topic_id, TLRPC.TL_messageReactions a, TLRPC.TL_messageReactions b) {
-        if (a == null || a.results == null || a != null && a.results != null && a.results.isEmpty() && b != null && b.results.isEmpty()) {
+        if ((a == null || a.results == null || a.results.isEmpty()) && (b == null || b.results == null || b.results.isEmpty())) {
             return;
         }
         AndroidUtilities.runOnUIThread(() -> {
@@ -12482,6 +12482,42 @@ public class MessagesStorage extends BaseController {
 
     }
 
+    private void retainLocalSavedTags(ArrayList<TLRPC.Message> messages) {
+        if (getUserConfig().isPremium() || messages == null) {
+            return;
+        }
+        final long selfId = getUserConfig().getClientUserId();
+        SQLiteCursor cursor = null;
+        try {
+            for (int i = 0; i < messages.size(); i++) {
+                TLRPC.Message message = messages.get(i);
+                if (message == null || MessageObject.getDialogId(message) != selfId) {
+                    continue;
+                }
+                int messageId = message.id != 0 ? message.id : message.local_id;
+                cursor = database.queryFinalized(String.format(Locale.US, "SELECT data FROM messages_v2 WHERE uid = %d AND mid = %d", selfId, messageId));
+                if (cursor.next()) {
+                    NativeByteBuffer data = cursor.byteBufferValue(0);
+                    if (data != null) {
+                        TLRPC.Message existing = TLRPC.Message.TLdeserialize(data, data.readInt32(false), false);
+                        data.reuse();
+                        if (existing != null && existing.reactions != null && existing.reactions.reactions_as_tags) {
+                            message.reactions = existing.reactions;
+                        }
+                    }
+                }
+                cursor.dispose();
+                cursor = null;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+        } finally {
+            if (cursor != null) {
+                cursor.dispose();
+            }
+        }
+    }
+
     private void retainGhostReactionReads(ArrayList<TLRPC.Message> messages) {
         if (!UserConfig.isGhostMode(currentAccount) || messages == null) {
             return;
@@ -12521,6 +12557,7 @@ public class MessagesStorage extends BaseController {
     private void putMessagesInternal(ArrayList<TLRPC.Message> messages, boolean withTransaction, boolean doNotUpdateDialogDate, int downloadMask, boolean ifNoLastMessage, int mode, long threadMessageId) {
         if (mode == ChatActivity.MODE_DEFAULT) {
             retainGhostReactionReads(messages);
+            retainLocalSavedTags(messages);
         }
         if (messages != null) {
             ArrayList<TL_ephemeral.EphemeralMessage> ephemeralMessages = null;

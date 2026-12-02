@@ -22555,7 +22555,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
     public boolean updateSavedReactionTags(long topic_id, ReactionsLayoutInBubble.VisibleReaction reaction, boolean add, boolean update) {
         if (reactionTags == null) {
-            return false;
+            if (!add) {
+                return false;
+            }
+            reactionTags = new LongSparseArray<>();
         }
         boolean gchanged = false;
         for (int a = 0; a < 2; ++a) {
@@ -22726,13 +22729,15 @@ public class MessagesController extends BaseController implements NotificationCe
             changed = true;
         }
         if (changed) {
-            TLRPC.TL_messages_updateSavedReactionTag req = new TLRPC.TL_messages_updateSavedReactionTag();
-            req.reaction = reaction.toTLReaction();
-            if (!TextUtils.isEmpty(name)) {
-                req.flags |= 1;
-                req.title = name;
+            if (getUserConfig().isPremium()) {
+                TLRPC.TL_messages_updateSavedReactionTag req = new TLRPC.TL_messages_updateSavedReactionTag();
+                req.reaction = reaction.toTLReaction();
+                if (!TextUtils.isEmpty(name)) {
+                    req.flags |= 1;
+                    req.title = name;
+                }
+                getConnectionsManager().sendRequest(req, null);
             }
-            getConnectionsManager().sendRequest(req, null);
 
             Collections.sort(tags.tags, (a, b) -> {
                 if (a.count == b.count) {
@@ -22810,9 +22815,13 @@ public class MessagesController extends BaseController implements NotificationCe
             final TLRPC.messages_SavedReactionTags finalResult = result;
             AndroidUtilities.runOnUIThread(() -> {
                 if (reactionTags == null) reactionTags = new LongSparseArray<>();
-                if (finalResult instanceof TLRPC.TL_messages_savedReactionsTags) {
+                if (finalResult instanceof TLRPC.TL_messages_savedReactionsTags && (getUserConfig().isPremium() || reactionTags.get(topic_id) == null)) {
                     reactionTags.put(topic_id, (TLRPC.TL_messages_savedReactionsTags) finalResult);
                     getNotificationCenter().postNotificationName(NotificationCenter.savedReactionTagsUpdate, topic_id);
+                }
+                if (!getUserConfig().isPremium()) {
+                    loadingReactionTags.remove(topic_id);
+                    return;
                 }
 
                 TLRPC.TL_messages_getSavedReactionTags req = new TLRPC.TL_messages_getSavedReactionTags();
