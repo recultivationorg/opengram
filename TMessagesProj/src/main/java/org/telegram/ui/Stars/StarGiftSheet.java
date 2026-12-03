@@ -8326,7 +8326,11 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
                 .create();
         }
 
-        public void show() {
+        private boolean isGramsOnchain() {
+            return payFromWallet != null && selectedCurrency == AmountUtils.Currency.TON;
+        }
+
+        public ResaleBuyTransferAlert show() {
             alertDialog.setShowStarsBalance(true).show();
             positiveButton = (TextView) alertDialog.getButton(Dialog.BUTTON_POSITIVE);
             balanceCloud = alertDialog.getStarsBalanceCloud();
@@ -8347,6 +8351,7 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             }
 
             onUpdateCurrency(false);
+            return this;
         }
 
         private void onUpdateCurrency(boolean animated) {
@@ -8357,7 +8362,6 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             textInfoView.animate().alpha(state != null || onchain ? 1f : 0.25f).start();
             textInfoView.setEnabled(state != null || onchain);
             positiveButton.setEnabled(state != null || onchain);
-            balanceCloud.setWalletTon(payFromWallet != null, false);
             balanceCloud.setCurrency(currency, animated);
             if (currencyTabsView != null) {
                 currencyTabsView.setSelectedIndex(currency == AmountUtils.Currency.TON ? 1 : 0, animated);

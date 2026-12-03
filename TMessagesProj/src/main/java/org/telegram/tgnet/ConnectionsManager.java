@@ -28,6 +28,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.CaptchaController;
 import org.telegram.messenger.FileLoadOperation;
 import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.FeedReports;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.FileUploadOperation;
 import org.telegram.messenger.KeepAliveJob;

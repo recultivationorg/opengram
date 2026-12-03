@@ -1681,39 +1681,10 @@ public class MessagesController extends BaseController implements NotificationCe
         showFiltersTooltip = mainPreferences.getBoolean("showFiltersTooltip", false);
         pendingSuggestions = mainPreferences.getStringSet("pendingSuggestions", null);
         dismissedSuggestions = mainPreferences.getStringSet("dismissedSuggestions", null);
-        channelsLimitDefault = mainPreferences.getInt("channelsLimitDefault", 500);
-        channelsLimitPremium = mainPreferences.getInt("channelsLimitPremium", 2 * channelsLimitDefault);
-        savedGifsLimitDefault = mainPreferences.getInt("savedGifsLimitDefault", 200);
-        savedGifsLimitPremium = mainPreferences.getInt("savedGifsLimitPremium", 400);
-        stickersFavedLimitDefault = mainPreferences.getInt("stickersFavedLimitDefault", 5);
-        stickersFavedLimitPremium = mainPreferences.getInt("stickersFavedLimitPremium", 200);
-        maxPinnedDialogsCountDefault = mainPreferences.getInt("maxPinnedDialogsCountDefault", 5);
-        maxPinnedDialogsCountPremium = mainPreferences.getInt("maxPinnedDialogsCountPremium", 5);
-        maxPinnedDialogsCountDefault = mainPreferences.getInt("maxPinnedDialogsCountDefault", 5);
-        maxPinnedDialogsCountPremium = mainPreferences.getInt("maxPinnedDialogsCountPremium", 5);
-        dialogFiltersLimitDefault = mainPreferences.getInt("dialogFiltersLimitDefault", 10);
-        dialogFiltersLimitPremium = mainPreferences.getInt("dialogFiltersLimitPremium", 20);
-        dialogFiltersChatsLimitDefault = mainPreferences.getInt("dialogFiltersChatsLimitDefault", 100);
-        dialogFiltersChatsLimitPremium = mainPreferences.getInt("dialogFiltersChatsLimitPremium", 200);
-        dialogFiltersPinnedLimitDefault = mainPreferences.getInt("dialogFiltersPinnedLimitDefault", 5);
-        dialogFiltersPinnedLimitPremium = mainPreferences.getInt("dialogFiltersPinnedLimitPremium", 10);
-        publicLinksLimitDefault = mainPreferences.getInt("publicLinksLimitDefault", 10);
-        publicLinksLimitPremium = mainPreferences.getInt("publicLinksLimitPremium", 20);
-        captionLengthLimitDefault = mainPreferences.getInt("captionLengthLimitDefault", 1024);
-        captionLengthLimitPremium = mainPreferences.getInt("captionLengthLimitPremium", 4096);
-        storyCaptionLengthLimitDefault = mainPreferences.getInt("storyCaptionLengthLimit", 200);
-        storyCaptionLengthLimitPremium = mainPreferences.getInt("storyCaptionLengthLimitPremium", 2048);
-        aboutLengthLimitDefault = mainPreferences.getInt("aboutLengthLimitDefault", 70);
-        aboutLengthLimitPremium = mainPreferences.getInt("aboutLengthLimitPremium", 140);
-        reactionsUserMaxDefault = mainPreferences.getInt("reactionsUserMaxDefault", 1);
-        reactionsUserMaxPremium = mainPreferences.getInt("reactionsUserMaxPremium", 3);
-        reactionsInChatMax = mainPreferences.getInt("reactionsInChatMax", 3);
         uploadMaxFileParts = mainPreferences.getInt("uploadMaxFileParts", (int) (FileLoader.DEFAULT_MAX_FILE_SIZE / 1024L / 512L));
         uploadMaxFilePartsPremium = mainPreferences.getInt("uploadMaxFilePartsPremium", uploadMaxFileParts * 2);
         premiumInvoiceSlug = mainPreferences.getString("premiumInvoiceSlug", null);
         premiumBotUsername = mainPreferences.getString("premiumBotUsername", null);
-        premiumLocked = mainPreferences.getBoolean("premiumLocked", false);
-        starsLocked = mainPreferences.getBoolean("starsLocked", true);
         transcribeButtonPressed = mainPreferences.getInt("transcribeButtonPressed", 0);
         telegramAntispamUserId = mainPreferences.getLong("telegramAntispamUserId", -1);
         boolean isTest = ConnectionsManager.native_isTestBackend(currentAccount) != 0;
@@ -2584,49 +2555,6 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (!Objects.equals(BuildVars.GOOGLE_AUTH_CLIENT_ID, str)) {
                             BuildVars.GOOGLE_AUTH_CLIENT_ID = str;
                             editor.putString("googleAuthClientId", BuildVars.GOOGLE_AUTH_CLIENT_ID);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "premium_playmarket_direct_currency_list": {
-                    if (value.value instanceof TLRPC.TL_jsonArray) {
-                        TLRPC.TL_jsonArray arr = (TLRPC.TL_jsonArray) value.value;
-                        HashSet<String> currencySet = new HashSet<>();
-                        for (TLRPC.JSONValue el : arr.value) {
-                            if (el instanceof TLRPC.TL_jsonString) {
-                                TLRPC.TL_jsonString currencyEl = (TLRPC.TL_jsonString) el;
-                                String currency = currencyEl.value;
-                                currencySet.add(currency);
-                            }
-                        }
-
-                        if (!(directPaymentsCurrency.containsAll(currencySet) && currencySet.containsAll(directPaymentsCurrency))) {
-                            directPaymentsCurrency.clear();
-                            directPaymentsCurrency.addAll(currencySet);
-                            editor.putStringSet("directPaymentsCurrency", currencySet);
-                            changed = true;
-
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.billingProductDetailsUpdated);
-                        }
-                    }
-                    break;
-                }
-                case "premium_purchase_blocked": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (premiumLocked != ((TLRPC.TL_jsonBool) value.value).value) {
-                            premiumLocked = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("premiumLocked", premiumLocked);
-                            changed = true;
-                        }
-                    }
-                    break;
-                }
-                case "stars_purchase_blocked": {
-                    if (value.value instanceof TLRPC.TL_jsonBool) {
-                        if (starsLocked != ((TLRPC.TL_jsonBool) value.value).value) {
-                            starsLocked = ((TLRPC.TL_jsonBool) value.value).value;
-                            editor.putBoolean("starsLocked", starsLocked);
                             changed = true;
                         }
                     }
@@ -3562,18 +3490,6 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     private void resetAppConfig() {
-        getfileExperimentalParams = false;
-        channelRevenueWithdrawalEnabled = false;
-        collectDeviceStats = false;
-        smsjobsStickyNotificationEnabled = false;
-        showAnnualPerMonth = false;
-        canEditFactcheck = false;
-        starsLocked = true;
-        factcheckLengthLimit = 1024;
-        videoIgnoreAltDocuments = false;
-        freezeSinceDate = 0L;
-        freezeUntilDate = 0L;
-        freezeAppealUrl = "t.me/spambot";
         ignoreRestrictionReasons = new HashSet<String>();
         mainPreferences.edit()
             .remove("starsLocked")

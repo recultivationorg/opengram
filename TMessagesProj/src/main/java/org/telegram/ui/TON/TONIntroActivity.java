@@ -315,39 +315,11 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         buttonsLayout = new LinearLayout(getContext());
         buttonsLayout.setOrientation(LinearLayout.HORIZONTAL);
 
-        if (allowTopUp) {
-            buyButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-            buyButton.setRound();
-            buyButton.setText(getString(R.string.TopUpViaFragment), false);
-            buyButton.setOnClickListener(v -> {
-                Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
-            });
-            oneButtonsLayout.addView(buyButton, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.FILL));
-        }
-
-        twoButtonsLayout = new LinearLayout(getContext()) {
-            @Override
-            public boolean dispatchTouchEvent(MotionEvent ev) {
-                if (!twoButtons) return false;
-                return super.dispatchTouchEvent(ev);
-            }
-        };
+        twoButtonsLayout = new LinearLayout(getContext());
         buttonsLayout.addView(twoButtonsLayout);
 
-        topUpButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-        SpannableStringBuilder ssb = new SpannableStringBuilder("x  ");
-        ssb.setSpan(new ColoredImageSpan(R.drawable.mini_topup, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ssb.append(getString(R.string.TonTopUp));
-        topUpButton.setText(ssb, false);
-        topUpButton.setOnClickListener(v -> {
-            Browser.openUrlInSystemBrowser(getContext(), getString(R.string.TopUpViaFragmentLink));
-        });
-        if (allowTopUp) {
-            twoButtonsLayout.addView(topUpButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 1, 0, 0, 8, 0));
-        }
-
         withdrawButton = new ButtonWithCounterView(getContext(), resourceProvider).setRound();
-        ssb = new SpannableStringBuilder("x  ");
+        SpannableStringBuilder ssb = new SpannableStringBuilder("x  ");
         ssb.setSpan(new ColoredImageSpan(R.drawable.mini_stats, ColoredImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         ssb.append(getString(R.string.TonStats));
         withdrawButton.setText(ssb, false);
@@ -358,8 +330,8 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
 
         balanceLayout.addView(buttonsLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.CENTER, 20, 6, 20, 4));
 
-        buttonsLayout.setAlpha(buttonsShown ? 1.0f : 0.0f);
-        buttonsLayout.setVisibility(buttonsShown ? View.VISIBLE : View.GONE);
+        buttonsLayout.setAlpha(1.0f);
+        buttonsLayout.setVisibility(View.VISIBLE);
 
         updateBalance();
 
@@ -392,32 +364,8 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
         updateButtonsLayouts(stats != null && stats.status != null && stats.status.overall_revenue.positive(), true);
     }
 
-    private boolean twoButtons;
+    private LinearLayout twoButtonsLayout;
     private void updateButtonsLayouts(boolean two, boolean animated) {
-        if (twoButtons == two) return;
-        twoButtons = two;
-        if (animated) {
-            oneButtonsLayout.setVisibility(View.VISIBLE);
-            twoButtonsLayout.setVisibility(View.VISIBLE);
-            oneButtonsLayout.animate()
-                .alpha(two ? 0.0f : 1.0f)
-                .withEndAction(() -> {
-                    if (two) {
-                        oneButtonsLayout.setVisibility(View.GONE);
-                    }
-                })
-                .start();
-            twoButtonsLayout.animate()
-                .alpha(!two ? 0.0f : 1.0f)
-                .withEndAction(() -> {
-                    if (!two) {
-                        twoButtonsLayout.setVisibility(View.GONE);
-                    }
-                })
-                .start();
-        } else {
-            buttonsLayout.setAlpha(show ? 1.0f : 0.0f);
-        }
     }
 
     @Override

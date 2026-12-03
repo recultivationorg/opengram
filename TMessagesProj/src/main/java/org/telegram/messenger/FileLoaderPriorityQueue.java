@@ -91,7 +91,8 @@ public class FileLoaderPriorityQueue {
         int activeCount = 0;
         int lastPriority = 0;
         boolean pauseAllNextOperations = false;
-        int base = type == TYPE_LARGE ? MessagesController.getInstance(currentAccount).largeQueueMaxActiveOperations : MessagesController.getInstance(currentAccount).smallQueueMaxActiveOperations;
+        final org.telegram.messenger.AppGlobalConfig config = MessagesController.getInstance(currentAccount).config;
+        int base = type == TYPE_LARGE ? config.largeQueueMaxActiveOperations.get() : config.smallQueueMaxActiveOperations.get();
         int max = SharedConfig.scaledDownloadQueue(base);
         tmpListOperations.clear();
         // Until the visible story can be shown, other large downloads wait, as they would share its bandwidth.

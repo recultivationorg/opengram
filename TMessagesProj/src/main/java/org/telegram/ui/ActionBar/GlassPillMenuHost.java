@@ -26,7 +26,7 @@ public class GlassPillMenuHost implements MenuOverlayHost {
     private final Theme.ResourcesProvider resourcesProvider;
     private final int glassPadding;
 
-    private FrameLayout pill;
+    private View pill;
     private View content;
     private SimpleActionBarMenuOverlay overlay;
     private boolean centered;
@@ -43,7 +43,7 @@ public class GlassPillMenuHost implements MenuOverlayHost {
      * Shows {@code options} growing out of {@code pill}; {@code centered}: the menu centred on the pill (a pill in a row),
      * otherwise at the pill's edge (a pill at the screen's edge). Returns false when it can't (then nothing is shown).
      */
-    public boolean show(FrameLayout pill, View content, boolean centered, @Nullable SimpleActionBarMenuOverlay overlay, ItemOptions options) {
+    public boolean show(View pill, View content, boolean centered, @Nullable SimpleActionBarMenuOverlay overlay, ItemOptions options) {
         // not isLaidOut(): it is reset when the screen comes back (a fragment over it closed) though the pill is laid out
         if (overlay == null || overlay.isOpened() || !pill.isAttachedToWindow() || pill.getWidth() <= 0
                 || !(options.getLayout() instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout)) {
@@ -56,7 +56,7 @@ public class GlassPillMenuHost implements MenuOverlayHost {
         return true;
     }
 
-    private void set(FrameLayout pill, View content, boolean centered, SimpleActionBarMenuOverlay overlay) {
+    private void set(View pill, View content, boolean centered, SimpleActionBarMenuOverlay overlay) {
         if (shown && this.pill != null && this.pill != pill) {
             this.pill.setVisibility(View.VISIBLE);
         }

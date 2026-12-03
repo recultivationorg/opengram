@@ -107,6 +107,8 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_FORGET_HINTS = 45;
     private static final int ID_COMPACT_MODE = 46;
     private static final int ID_RANDOMIZE_FINGERPRINT = 47;
+    private static final int ID_CALL_AUDIO_DEVICE = 48;
+    private static final int ID_GROUP_CALL_ENGINE = 49;
 
     @Override
     protected boolean useSimpleActionBar() {

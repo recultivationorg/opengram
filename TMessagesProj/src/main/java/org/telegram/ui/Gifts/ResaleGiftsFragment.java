@@ -1000,7 +1000,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
     }
 
     /** Opens a menu growing out of a glass pill of the screen (a filter's, the balance's); {@code content}: its texts. */
-    private void showPillMenu(FrameLayout pill, View content, boolean centered, ItemOptions options) {
+    private void showPillMenu(View pill, View content, boolean centered, ItemOptions options) {
         final SimpleActionBarMenuOverlay overlay = getSimpleMenuOverlay();
         if (pillMenuHost == null) {
             pillMenuHost = new GlassPillMenuHost(getBaseSimpleGlass(), filterGlassColors, resourceProvider, dp(Filter.GLASS_PADDING_DP));
@@ -1284,6 +1284,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
          * The collections searched, the one the catalog opened with first. Several of them, or a text query, go
          * through getResaleStarGiftsMerged: no Fragment source there, no model filter across several collections.
          */
+        public final long gift_id;
         private final ArrayList<Long> giftIds = new ArrayList<>();
         private String query;
         private final Utilities.Callback<Boolean> onUpdate;
@@ -1338,6 +1339,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
 
         public ResaleGiftsList(int account, long gift_id, Utilities.Callback<Boolean> onUpdate) {
             this.account = account;
+            this.gift_id = gift_id;
             this.giftIds.add(gift_id);
             this.onUpdate = onUpdate;
         }
@@ -1412,6 +1414,21 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
         }
 
         private boolean starsOnly;
+        private boolean tonOnly;
+        private boolean fragmentOnly;
+        private boolean offchainOnly;
+
+        public boolean canFilterStars() {
+            return !org.telegram.messenger.AppGlobalConfig.RESALE_FILTER_HIDDEN.equals(org.telegram.messenger.AppGlobalConfig.resaleFilterMode(MessagesController.getInstance(account).config.stargiftsStarsResale));
+        }
+
+        public boolean canFilterTon() {
+            return false;
+        }
+
+        public boolean canFilterFragment() {
+            return false;
+        }
 
         private boolean for_craft;
         public ResaleGiftsList forCraft() {
@@ -1751,7 +1768,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
     }
 
     /** The balance on a glass pill at the right of the header: the stars, the TON under them when there are some. */
-    public static class BalancePill extends LinearLayout implements NotificationCenter.NotificationCenterDelegate {
+    public static class BalancePill extends LinearLayout implements NotificationCenter.NotificationCenterDelegate, org.telegram.ui.ActionBar.SimpleActionBar.SearchCloseAnchor {
         /** Around the glass, for its shadow and rim: the glass is as high as the header's buttons. */
         public static final int GLASS_PADDING_DP = 6;
 
@@ -1895,7 +1912,7 @@ public class ResaleGiftsFragment extends BaseFragment implements FactorAnimator.
                 lastEarningsNano = lastWalletNano = 0;
                 return;
             }
-            lastEarningsNano = Math.max(0, earnings.asNano());
+            lastEarningsNano = Math.max(0, ton.asNano());
             lastWalletNano = 0;
             starsTextView.setText(StarsIntroActivity.replaceStarsWithPlain("⭐️" + LocaleController.formatNumber(balance, ' '), 0.7f, starRef), animated);
             if (ton.isZero()) {

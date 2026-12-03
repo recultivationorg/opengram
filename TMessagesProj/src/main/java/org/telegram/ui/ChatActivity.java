@@ -2622,6 +2622,30 @@ public class ChatActivity extends BaseFragment implements
         builder.show();
     }
 
+    private org.telegram.ui.Components.ChannelMembershipMenu channelMembershipMenu;
+    private boolean joinForNews;
+    private boolean channelMembershipRequest;
+    private boolean channelRemovedFromNews;
+    private MessageObject newsPreviewMessage;
+    private boolean newsPreviewShown;
+    private boolean newsPreviewNeedScroll;
+    private int newsAnchorMessageId;
+    private int newsAnchorTop = Integer.MIN_VALUE;
+    public org.telegram.messenger.FeedTelemetry.Visit feedVisit;
+    public org.telegram.messenger.FeedTelemetry.Event feedOpenPost;
+
+    public LongSparseArray<MessageObject.GroupedMessages> getGroupedMessagesMap() {
+        return groupedMessagesMap;
+    }
+
+    public boolean isNewsPreviewPending() {
+        return newsPreviewShown && newsPreviewNeedScroll;
+    }
+
+    public boolean isSearchListShown() {
+        return messagesSearchListContainer != null && messagesSearchListContainer.getVisibility() == View.VISIBLE && messagesSearchListContainer.getAlpha() >= .5f;
+    }
+
     private NotificationCenter.ObserversGroup observersGroup;
 
     @Override
