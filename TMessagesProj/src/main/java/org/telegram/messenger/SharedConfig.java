@@ -1183,19 +1183,19 @@ public class SharedConfig {
         editor.apply();
     }
 
-    public static void toggleForceForumTabs() {
-        forceForumTabs = !forceForumTabs;
-        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        SharedPreferences.Editor editor = preferences.edit();
-        editor.putBoolean("forceForumTabs", forceForumTabs);
-        editor.apply();
-    }
-
     public static void toggleFastWallpaperDisabled() {
         fastWallpaperDisabled = !fastWallpaperDisabled;
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
         SharedPreferences.Editor editor = preferences.edit();
         editor.putBoolean("fastWallpaperDisabled", fastWallpaperDisabled);
+        editor.apply();
+    }
+
+    public static void toggleForceForumTabs() {
+        forceForumTabs = !forceForumTabs;
+        SharedPreferences preferences = MessagesController.getGlobalMainSettings();
+        SharedPreferences.Editor editor = preferences.edit();
+        editor.putBoolean("forceForumTabs", forceForumTabs);
         editor.apply();
     }
 

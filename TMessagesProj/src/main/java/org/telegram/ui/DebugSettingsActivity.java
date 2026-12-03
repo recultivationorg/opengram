@@ -109,6 +109,14 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_RANDOMIZE_FINGERPRINT = 47;
     private static final int ID_CALL_AUDIO_DEVICE = 48;
     private static final int ID_GROUP_CALL_ENGINE = 49;
+    private static final int ID_SHOW_MIGRATION_HINT = 50;
+    private static final int ID_MTPROTO_RUST_ENGINE = 51;
+
+    @Override
+    public boolean onFragmentCreate() {
+        org.telegram.ui.Dictation.DictationLid.forgetLanguage();
+        return super.onFragmentCreate();
+    }
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -154,6 +162,7 @@ public class DebugSettingsActivity extends UniversalFragment {
         items.add(UItem.asButton(ID_FORGET_HINTS, "Forget all hints"));
         items.add(UItem.asButton(ID_RELOAD_APP_CONFIG, "Reload app config"));
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asButton(ID_SHOW_MIGRATION_HINT, "Show database migration hint"));
             items.add(UItem.asButton(ID_RESET_SUGGESTIONS, "Reset suggestions"));
             items.add(UItem.asButton(ID_REMOVE_PREMIUM_SUGGESTIONS, "Force remove premium suggestions"));
             items.add(UItem.asButton(ID_UPDATE_ATTACH_BOTS, "Update Attach Bots"));
@@ -180,6 +189,9 @@ public class DebugSettingsActivity extends UniversalFragment {
             items.add(UItem.asButton(ID_PERFORMANCE_CLASS, "Force performance class"));
         }
         items.add(UItem.asButton(ID_MEMORY_DUMP, "Make Memory Dump"));
+        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asCheck(ID_WALLPAPER_SHADER, "Wallpaper shader").setChecked(!SharedConfig.fastWallpaperDisabled));
+        }
         items.add(UItem.asButton(ID_RANDOMIZE_FINGERPRINT, getString(R.string.DebugMenuRandomizeFingerprint)));
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_FLOATING_DEBUG, getString(R.string.FloatingDebugEnable)).setChecked(SharedConfig.isFloatingDebugActive));
@@ -199,7 +211,6 @@ public class DebugSettingsActivity extends UniversalFragment {
         }
         if (BuildVars.DEBUG_PRIVATE_VERSION) {
             items.add(UItem.asCheck(ID_PHOTOVIEWER_BLUR, "Blur in photoviewer").setChecked(SharedConfig.photoViewerBlur));
-            items.add(UItem.asCheck(ID_WALLPAPER_SHADER, "Wallpaper shader").setChecked(!SharedConfig.fastWallpaperDisabled));
         }
         items.add(UItem.asCheck(ID_FORCE_FORUM_TABS, "Force Forum Tabs").setChecked(SharedConfig.forceForumTabs));
         items.add(UItem.asCheck(ID_FRAME_METRICS, "Frame metrics").setChecked(SharedConfig.frameMetricsEnabled));
@@ -218,6 +229,12 @@ public class DebugSettingsActivity extends UniversalFragment {
         }
         items.add(UItem.asCheck(ID_VIDEO_QUALITIES, "Video qualities debug").setChecked(SharedConfig.debugVideoQualities));
         items.add(UItem.asShadow(null));
+
+        if (BuildVars.DEBUG_PRIVATE_VERSION) {
+            items.add(UItem.asHeader("Network"));
+            items.add(UItem.asCheck(ID_MTPROTO_RUST_ENGINE, "MTProto engine: Rust").setChecked(SharedSettings.mtprotoRustEngine.get()));
+            items.add(UItem.asShadow(null));
+        }
 
         items.add(UItem.asHeader("Calls"));
         items.add(UItem.asButton(ID_CALL_SETTINGS, getString(R.string.DebugMenuCallSettings)));
@@ -298,8 +315,8 @@ public class DebugSettingsActivity extends UniversalFragment {
                 SharedConfig.toggleDisableVoiceAudioEffects();
                 break;
             case ID_CALL_AUDIO_DEVICE: {
-                // server value -> legacy -> java -> opensles -> auto -> server value
-                final String[] values = {"", CallAudioDevice.NAME_LEGACY, CallAudioDevice.NAME_JAVA, CallAudioDevice.NAME_OPENSLES, CallAudioDevice.NAME_AUTO};
+                // server value -> java -> opensles -> auto -> server value
+                final String[] values = {"", CallAudioDevice.NAME_JAVA, CallAudioDevice.NAME_OPENSLES, CallAudioDevice.NAME_AUTO};
                 final String current = CallAudioDevice.getDebugOverride();
                 int index = 0;
                 for (int i = 0; i < values.length; i++) {
@@ -444,6 +461,11 @@ public class DebugSettingsActivity extends UniversalFragment {
             case ID_RELOAD_APP_CONFIG:
                 MessagesController.getInstance(currentAccount).loadAppConfig(true);
                 break;
+            case ID_SHOW_MIGRATION_HINT:
+                // The hint lives on the chat list: show it for 15 seconds, the database is not touched.
+                MessagesStorage.getInstance(currentAccount).debugShowMigrationHint(15000);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, "Go back to the chat list: the hint stays for 15 seconds").show();
+                break;
             case ID_FORCE_FORUM_TABS:
                 SharedConfig.toggleForceForumTabs();
                 break;
@@ -481,6 +503,12 @@ public class DebugSettingsActivity extends UniversalFragment {
                 // Frames drawn from now on follow it; one already in a layer keeps it until the next frame.
                 SharedConfig.toggleWidgetStaticLayers();
                 break;
+            case ID_MTPROTO_RUST_ENGINE: {
+                // tgnet reads it when an account's network starts: the running process keeps its engine.
+                boolean rust = SharedSettings.mtprotoRustEngine.toggle();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info, rust ? "Rust MTProto engine after a restart" : "tgnet sessions after a restart").show();
+                break;
+            }
             default:
                 return;
         }

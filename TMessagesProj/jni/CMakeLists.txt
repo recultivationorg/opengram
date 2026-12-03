@@ -134,7 +134,9 @@ add_library(tgnet STATIC
         tgnet/TLObject.cpp
         tgnet/ProxyCheckInfo.cpp
         tgnet/Handshake.cpp
-        tgnet/Config.cpp)
+        tgnet/Config.cpp
+        tgnet/EngineHost.cpp
+        tgnet/ConnectionsManagerEngine.cpp)
 target_compile_options(tgnet PUBLIC
         -Wall -frtti -finline-functions -ffast-math -Oz)
 set_target_properties(tgnet PROPERTIES
@@ -143,24 +145,16 @@ target_compile_definitions(tgnet PUBLIC
         HAVE_PTHREAD)
 target_include_directories(tgnet PUBLIC
         third_party/boringssl/include
-        openssl/include)
+        openssl/include
+        prebuild/include)
+# tlottie, tinyasr, tinylid and the MTProto engine as one prebuilt archive (prebuild/build_rust_bundle.sh).
+# The engine runs tgnet's sessions in engine mode (tgnet/EngineHost.h), chosen by the debug switch.
+add_library(tgrust STATIC IMPORTED)
+set_target_properties(tgrust PROPERTIES
+        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtgrust.a)
 target_link_libraries(tgnet
-        crypto)
-
-# tinylid (prebuilt Rust static library, prebuild/build_tinylid.sh)
-add_library(tinylid STATIC IMPORTED)
-set_target_properties(tinylid PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtinylid.a)
-
-# tinyasr (prebuilt Rust static library, prebuild/build_tinyasr.sh)
-add_library(tinyasr STATIC IMPORTED)
-set_target_properties(tinyasr PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtinyasr.a)
-
-# tlottie (prebuilt Rust static library)
-add_library(tlottie STATIC IMPORTED)
-set_target_properties(tlottie PROPERTIES
-        IMPORTED_LOCATION ${CMAKE_HOME_DIRECTORY}/prebuild/lib/${ANDROID_ABI}/libtlottie.a)
+        crypto
+        tgrust)
 
 #sqlite (prebuilt amalgamation, prebuild/build_sqlite.sh). The old in-tree target published
 # these options as PUBLIC, so every target linking it (tmessages) is compiled with them.
@@ -228,9 +222,9 @@ add_library(${NATIVE_LIB} SHARED
         tests.cpp
 )
 
-# [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is prebuilt (tinylid below)
+# [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)
-# [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is prebuilt (tinyasr below)
+# [DICTATION] tinyasr: speech recognition for en / ru / uk (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinyasr_jni.c)
 
 # Compile JNI directly into the shared library so archive extraction cannot drop its exports.
@@ -298,9 +292,7 @@ target_link_libraries(${NATIVE_LIB}
         tgcalls_tp
         tgnet
         prisma
-        tlottie
-        tinylid
-        tinyasr
+        tgrust
         sqlite
         swscale
         avformat

@@ -1,0 +1,4 @@
+arm64-v8a rustc=1.99.1 tlottie=unknown tinyasr=unknown tinylid=unknown mtproto-engine=unknown
+armeabi-v7a rustc=1.99.1 tlottie=unknown tinyasr=unknown tinylid=unknown mtproto-engine=unknown
+x86 rustc=1.99.1 tlottie=unknown tinyasr=unknown tinylid=unknown mtproto-engine=unknown
+x86_64 rustc=1.99.1 tlottie=unknown tinyasr=unknown tinylid=unknown mtproto-engine=unknown
