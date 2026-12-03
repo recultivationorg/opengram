@@ -134,6 +134,7 @@ add_library(tgnet STATIC
         tgnet/TLObject.cpp
         tgnet/ProxyCheckInfo.cpp
         tgnet/Handshake.cpp
+        tgnet/sha_oneshot.c
         tgnet/Config.cpp
         tgnet/EngineHost.cpp
         tgnet/ConnectionsManagerEngine.cpp)
