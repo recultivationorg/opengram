@@ -38,7 +38,7 @@ public class RingtoneDataStore {
     public final ArrayList<CachedTone> userRingtones = new ArrayList<>();
     private boolean loaded;
 
-    public final static HashSet<String> ringtoneSupportedMimeType = new HashSet<>(Arrays.asList("audio/mpeg3", "audio/mpeg", "audio/ogg", "audio/m4a"));
+    public final static HashSet<String> ringtoneSupportedMimeType = new HashSet<>(Arrays.asList("audio/mpeg3", "audio/mpeg", "audio/ogg"));
 
     public RingtoneDataStore(int currentAccount) {
         this.currentAccount = currentAccount;

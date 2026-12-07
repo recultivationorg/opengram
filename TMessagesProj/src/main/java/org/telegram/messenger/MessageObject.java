@@ -10681,7 +10681,35 @@ public class MessageObject {
         return webDocument != null && webDocument.mime_type.startsWith("video/");
     }
 
+    public static boolean isM4aDocument(TLRPC.Document document) {
+        if (document == null) {
+            return false;
+        }
+        if (!TextUtils.isEmpty(document.mime_type)) {
+            String mime = document.mime_type.toLowerCase();
+            if (mime.equals("audio/m4a") || mime.equals("audio/x-m4a") || mime.equals("audio/mp4") || mime.equals("audio/mp4a")) {
+                return true;
+            }
+        }
+        return isM4aFileName(FileLoader.getDocumentFileName(document));
+    }
+
+    public static boolean isM4aFileName(String path) {
+        if (path == null) {
+            return false;
+        }
+        String name = path.toLowerCase();
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        return name.endsWith(".m4a") || name.endsWith(".m4b");
+    }
+
     public static boolean isMusicDocument(TLRPC.Document document) {
+        if (isM4aDocument(document)) {
+            return false;
+        }
         if (document != null) {
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);

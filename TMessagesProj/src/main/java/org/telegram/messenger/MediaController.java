@@ -3712,6 +3712,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (messageObject == null) {
             return false;
         }
+        if (MessageObject.isM4aDocument(messageObject.getDocument()) || MessageObject.isM4aFileName(messageObject.messageOwner.attachPath)) {
+            return false;
+        }
         isSilent = silent;
         checkVolumeBarUI();
         if ((audioPlayer != null || videoPlayer != null) && isSamePlayingMessage(messageObject)) {

@@ -9397,7 +9397,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean isVoice = false;
         int duration = 0;
         Bitmap cover = null;
-        if (extL.equals("mp3") || extL.equals("m4a")) {
+        if (extL.equals("mp3")) {
             AudioInfo audioInfo = AudioInfo.getAudioInfo(f);
             if (audioInfo != null) {
                 long d = audioInfo.getDuration();
@@ -9509,7 +9509,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         document.mime_type = "audio/mpeg";
                         break;
                     case "m4a":
-                        document.mime_type = "audio/m4a";
+                    case "m4b":
+                        document.mime_type = "application/octet-stream";
                         break;
                     case "ogg":
                         document.mime_type = "audio/ogg";
