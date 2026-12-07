@@ -249,7 +249,10 @@ public class PreviewView extends FrameLayout {
                     invalidateTextureViewHolder();
                 }
             });
-            audioPlayer.preparePlayer(Uri.fromFile(new File(entry.audioPath)), "other");
+            File storyAudio = new File(entry.audioPath);
+            if (!MessageObject.isM4aFileName(entry.audioPath) && !MessageObject.fileStartsWithIsoBmff(storyAudio)) {
+                audioPlayer.preparePlayer(Uri.fromFile(storyAudio), "other", true);
+            }
             checkVolumes();
 
             if (videoPlayer != null && getDuration() > 0) {

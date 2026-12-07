@@ -571,6 +571,9 @@ public class SecretVoicePlayer extends Dialog {
             if (file == null || !file.exists()) {
                 return;
             }
+            if (!isRound && (MessageObject.isM4aDocument(cell.getMessageObject().getDocument()) || MessageObject.isM4aFileName(cell.getMessageObject().messageOwner.attachPath) || MessageObject.fileStartsWithIsoBmff(file))) {
+                return;
+            }
             player = new VideoPlayer();
             player.setDelegate(new VideoPlayer.VideoPlayerDelegate() {
                 @Override
@@ -618,7 +621,7 @@ public class SecretVoicePlayer extends Dialog {
             if (isRound) {
                 player.setTextureView(textureView);
             }
-            player.preparePlayer(Uri.fromFile(file), "other");
+            player.preparePlayer(Uri.fromFile(file), "other", !isRound);
             player.play();
             if (earListener != null) {
                 earListener.attachPlayer(player);

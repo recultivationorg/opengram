@@ -65,6 +65,11 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 import androidx.media3.exoplayer.source.LoopingMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.source.ProgressiveMediaSource;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.Extractor;
+import androidx.media3.extractor.ExtractorsFactory;
+import androidx.media3.extractor.mp4.FragmentedMp4Extractor;
+import androidx.media3.extractor.mp4.Mp4Extractor;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.exoplayer.source.TrackGroupArray;
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection;
@@ -364,11 +369,14 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         return mediaSourceFromUri(videoUri.uri, videoUri.fileVideoOffset, type);
     }
 
+    private boolean forbidIsoBmff;
+
     private MediaSource mediaSourceFromUri(Uri uri, long videoByteOffset, String type) {
         final MediaItem mediaItem = new MediaItem.Builder().setUri(uri).build();
         if (videoByteOffset != 0) {
             return new ProgressiveMediaSource.Factory(
-                () -> new OffsetDataSource(mediaDataSourceFactory.createDataSource(), videoByteOffset)
+                () -> new OffsetDataSource(mediaDataSourceFactory.createDataSource(), videoByteOffset),
+                forbidIsoBmff ? new ExtractorsWithoutMp4() : new DefaultExtractorsFactory()
             ).createMediaSource(mediaItem);
         }
         switch (type) {
@@ -383,6 +391,9 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
                 }
                 return hlsMediaSourceFactory.createMediaSource(mediaItem);
             default:
+                if (forbidIsoBmff) {
+                    return new ProgressiveMediaSource.Factory(mediaDataSourceFactory, new ExtractorsWithoutMp4()).createMediaSource(mediaItem);
+                }
                 if (progressiveMediaSourceFactory == null) {
                     progressiveMediaSourceFactory = new ProgressiveMediaSource.Factory(mediaDataSourceFactory);
                 }
@@ -391,6 +402,11 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
     }
 
     public void preparePlayer(Uri uri, String type) {
+        preparePlayer(uri, type, false);
+    }
+
+    public void preparePlayer(Uri uri, String type, boolean forbidIsoBmff) {
+        this.forbidIsoBmff = forbidIsoBmff;
         preparePlayer(uri, type, FileLoader.PRIORITY_HIGH, 0);
     }
 
@@ -2109,6 +2125,32 @@ public class VideoPlayer implements Player.Listener, VideoListener, AnalyticsLis
         @Override
         public Map<String, List<String>> getResponseHeaders() {
             return upstream.getResponseHeaders();
+        }
+    }
+
+    /** Audio playback must not demux MP4, M4A, or 3GP, whatever label the sender put on the file. */
+    private static final class ExtractorsWithoutMp4 implements ExtractorsFactory {
+        private final DefaultExtractorsFactory delegate = new DefaultExtractorsFactory();
+
+        @Override
+        public Extractor[] createExtractors() {
+            return strip(delegate.createExtractors());
+        }
+
+        @Override
+        public Extractor[] createExtractors(Uri uri, Map<String, List<String>> responseHeaders) {
+            return strip(delegate.createExtractors(uri, responseHeaders));
+        }
+
+        private static Extractor[] strip(Extractor[] extractors) {
+            ArrayList<Extractor> kept = new ArrayList<>(extractors.length);
+            for (Extractor extractor : extractors) {
+                if (extractor instanceof Mp4Extractor || extractor instanceof FragmentedMp4Extractor) {
+                    continue;
+                }
+                kept.add(extractor);
+            }
+            return kept.toArray(new Extractor[0]);
         }
     }
 
