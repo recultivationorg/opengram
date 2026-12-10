@@ -2623,6 +2623,16 @@ public class ChatActivity extends BaseFragment implements
         builder.show();
     }
 
+    private static final long ADD_TO_CHATS_OFFER_MS = 3000;
+    private boolean addToChatsOffer;
+    private String channelMembershipLabelKey, channelMembershipLabelPrevKey;
+    private boolean addToChatsTapped;
+    private final Runnable addToChatsOfferEnd = () -> {
+        if (!addToChatsOffer) return;
+        addToChatsOffer = false;
+        if (bottomOverlayChatText != null && !isFinishing()) updateBottomOverlay(true);
+    };
+
     private org.telegram.ui.Components.ChannelMembershipMenu channelMembershipMenu;
     // The last toast of the membership button; it steps aside when the button's menu opens over it.
     private Bulletin channelMembershipBulletin;

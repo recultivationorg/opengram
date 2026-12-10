@@ -221,6 +221,7 @@ public class SharedConfig {
     public static byte[] pushAuthKeyId;
     public static boolean forceForumTabs;
     public static boolean fastWallpaperDisabled;
+    public static boolean useNewBlur;
     /** The profile's redesign: its colours on the whole screen, the gifts as bubbles; read by each new profile screen. */
     public static boolean profileNewDesign = false;
     public static boolean frameMetricsEnabled;
@@ -667,6 +668,7 @@ public class SharedConfig {
             useSystemBoldFont = preferences.getBoolean("useSystemBoldFont", false);
             forceForumTabs = preferences.getBoolean("forceForumTabs", false);
             fastWallpaperDisabled = preferences.getBoolean("fastWallpaperDisabled", false);
+            useNewBlur = preferences.getBoolean("useNewBlur", true);
             profileNewDesign = preferences.getBoolean("profileNewDesign", false);
             frameMetricsEnabled = preferences.getBoolean("frameMetricsEnabled", false);
             if (useSystemBoldFont) {
@@ -1198,6 +1200,11 @@ public class SharedConfig {
         SharedPreferences.Editor editor = preferences.edit();
         editor.putBoolean("forceForumTabs", forceForumTabs);
         editor.apply();
+    }
+
+    public static void toggleUseNewBlur() {
+        useNewBlur = !useNewBlur;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("useNewBlur", useNewBlur).apply();
     }
 
     public static void toggleProfileNewDesign() {
