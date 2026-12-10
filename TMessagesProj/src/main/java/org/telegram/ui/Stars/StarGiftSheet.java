@@ -4712,8 +4712,16 @@ public class StarGiftSheet extends BottomSheetWithRecyclerListView implements No
             button.setSubText(StarsIntroActivity.replaceStars(formatPluralStringComma("ResellGiftBuyEq", (int) stars.asDecimal())), !firstSet);
         } else {
             button.setText(StarsIntroActivity.replaceStars(formatPluralStringComma("ResellGiftBuy", (int) stars.asDecimal())), !firstSet);
-            button.setSubText(null, !firstSet);
+            // "or N TON" only when the purchase alert offers paying this lot with Grams from the wallet
+            final AmountUtils.Amount ton = gift.getResellAmount(AmountUtils.Currency.TON);
+            final boolean grams = false;
+            button.setSubText(grams ? StarsIntroActivity.whiteGram(true, StarsIntroActivity.replaceStars(true, LocaleController.formatString(R.string.ResellGiftBuyOrTON, ton.asFormatString()))) : null, !firstSet);
         }
+    }
+
+    /** Who a resale purchase from this sheet is for: the chat it was opened from with a gift for someone, else oneself. */
+    private long getResaleRecipient() {
+        return slugStarGift != null && resale && dialogId != 0 ? dialogId : UserConfig.getInstance(currentAccount).getClientUserId();
     }
 
     public boolean isSaved() {

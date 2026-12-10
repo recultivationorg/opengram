@@ -748,9 +748,6 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     audioEntry.genre = cursor.getString(5);
 
                     final File file = new File(audioEntry.path);
-                    if (MessageObject.isM4aFileName(audioEntry.path)) {
-                        continue;
-                    }
 
                     final TLRPC.TL_message message = new TLRPC.TL_message();
                     message.out = true;

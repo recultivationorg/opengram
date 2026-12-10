@@ -758,9 +758,13 @@ public class ConnectionsManager extends BaseController {
         }
         // Debug menu, private builds: the account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h).
         // Read at each account's first init, so a change takes effect after a restart.
-        native_setRustEngine(BuildVars.DEBUG_PRIVATE_VERSION && org.telegram.utils.settings.SharedSettings.mtprotoRustEngine.get());
+        native_setRustEngine(currentAccount, BuildVars.DEBUG_PRIVATE_VERSION && org.telegram.utils.settings.SharedSettings.mtprotoRustEngine.get());
         native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, BuildVars.REPORTED_LANG_CODE, BuildVars.REPORTED_LANG_CODE, configPath, logPath, regId, cFingerprint, BuildVars.REPORTED_INSTALLER, reportedPackageId(), timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.PERFORMANCE_CLASS_HIGH);
         checkConnection();
+    }
+
+    private static boolean isMtprotoEngineEnabled(int account) {
+        return org.telegram.messenger.AppGlobalConfig.mtprotoEngineAtStart(account);
     }
 
     public static void setLangCode(String langCode) {
@@ -1099,7 +1103,7 @@ public class ConnectionsManager extends BaseController {
     public static native void native_setRegId(int currentAccount, String regId);
     public static native void native_setSystemLangCode(int currentAccount, String langCode);
     public static native void native_setJava(boolean useJavaByteBuffers);
-    public static native void native_setRustEngine(boolean value);
+    public static native void native_setRustEngine(int currentAccount, boolean value);
     public static native void native_setPushConnectionEnabled(int currentAccount, boolean value);
     public static native void native_applyDnsConfig(int currentAccount, long address, String phone, int date);
     public static native long native_checkProxy(int currentAccount, String address, int port, String username, String password, String secret, RequestTimeDelegate requestTimeDelegate);

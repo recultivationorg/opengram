@@ -109,9 +109,7 @@ import org.telegram.ui.web.BotWebViewContainer;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.RandomAccessFile;
 import java.io.StringReader;
-import java.util.Locale;
 import java.net.URLEncoder;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -2100,6 +2098,8 @@ public class MessageObject {
         updateMessageText(users, chats, sUsers, sChats);
         setType();
         if (generateLayout) {
+            // [NEWS-TRANSLATE] a post opened from News translated shows News's translation at once
+            MessagesController.getInstance(currentAccount).getTranslateController().applyNewsTranslation(messageOwner);
             updateTranslation(false);
         }
         measureInlineBotButtons();
@@ -2197,7 +2197,7 @@ public class MessageObject {
     }
 
     private void createPathThumb() {
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document == null) {
             return;
         }
@@ -3878,6 +3878,7 @@ public class MessageObject {
             (translatedText != null || messageOwner.translatedPoll != null || messageOwner.translatedRichMessage != null) &&
             TextUtils.equals(translateController.getDialogTranslateTo(getDialogId()), messageOwner.translatedToLanguage)
         ) {
+            if (messageOwner.translatedText != null && messageOwner.translatedText == translateController.newsTranslationText(messageOwner)) android.util.Log.d("NEWSTR", "show " + getDialogId() + "_" + getId() + " translated=" + translated + " type=" + type + " obj=" + System.identityHashCode(this));
             if (translated && !summarized) {
                 return replyUpdated || false;
             }
@@ -6277,7 +6278,7 @@ public class MessageObject {
                     } else {
                         messageText = getString(R.string.AttachPhoto);
                     }
-                } else if (isVideo() || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && (getDocument() instanceof TLRPC.TL_documentEmpty || getDocument() == null) && getMedia(messageOwner).ttl_seconds != 0) {
+                } else if (isVideo() || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && (getDocumentFast() instanceof TLRPC.TL_documentEmpty || getDocumentFast() == null) && getMedia(messageOwner).ttl_seconds != 0) {
                     if (getMedia(messageOwner).ttl_seconds != 0 && !(messageOwner instanceof TLRPC.TL_message_secret)) {
                         if (getMedia(messageOwner).voice) {
                             messageText = getString(R.string.AttachVoiceExpired);
@@ -6311,7 +6312,7 @@ public class MessageObject {
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaWidget) {
                     messageText = TextUtils.isEmpty(messageOwner.message) ? getString(R.string.AttachWidget) : messageOwner.message;
                 } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument) {
-                    if (isSticker() || isAnimatedStickerDocument(getDocument(), true)) {
+                    if (isSticker() || isAnimatedStickerDocument(getDocumentFast(), true)) {
                         String sch = getStickerChar();
                         if (sch != null && sch.length() > 0) {
                             messageText = String.format("%s %s", sch, getString(R.string.AttachSticker));
@@ -6323,7 +6324,7 @@ public class MessageObject {
                     } else if (isGif()) {
                         messageText = getString(R.string.AttachGif);
                     } else {
-                        String name = FileLoader.getDocumentFileName(getDocument());
+                        String name = FileLoader.getDocumentFileName(getDocumentFast());
                         if (!TextUtils.isEmpty(name)) {
                             messageText = name;
                         } else {
@@ -6909,7 +6910,7 @@ public class MessageObject {
                 }
             } else if (hasExtendedMediaPreview()) {
                 type = TYPE_EXTENDED_MEDIA_PREVIEW;
-            } else if (getMedia(messageOwner).ttl_seconds != 0 && (getMedia(messageOwner).photo instanceof TLRPC.TL_photoEmpty || getDocument() instanceof TLRPC.TL_documentEmpty || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && getDocument() == null || forceExpired)) {
+            } else if (getMedia(messageOwner).ttl_seconds != 0 && (getMedia(messageOwner).photo instanceof TLRPC.TL_photoEmpty || getDocumentFast() instanceof TLRPC.TL_documentEmpty || getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument && getDocumentFast() == null || forceExpired)) {
                 contentType = 1;
                 type = TYPE_DATE;
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaGiveaway) {
@@ -6949,7 +6950,7 @@ public class MessageObject {
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaUnsupported) {
                 type = TYPE_TEXT;
             } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaDocument) {
-                TLRPC.Document document = getDocument();
+                TLRPC.Document document = getDocumentFast();
                 if (document != null && document.mime_type != null) {
                     if (isGifDocument(document, hasValidGroupId())) {
                         type = TYPE_GIF;
@@ -7114,7 +7115,7 @@ public class MessageObject {
     }
 
     public String getMimeType() {
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document != null) {
             return document.mime_type;
         } else if (getMedia(messageOwner) instanceof TLRPC.TL_messageMediaInvoice) {
@@ -7369,7 +7370,7 @@ public class MessageObject {
                     }
                     photoThumbsObject = photo;
                 } else {
-                    TLRPC.Document document = getDocument();
+                    TLRPC.Document document = getDocumentFast();
                     if (isDocumentHasThumb(document)) {
                         if (!update || photoThumbs == null) {
                             photoThumbs = new ArrayList<>();
@@ -10557,7 +10558,7 @@ public class MessageObject {
     }
 
     public String getDocumentName() {
-        return FileLoader.getDocumentFileName(getDocument());
+        return FileLoader.getDocumentFileName(getDocumentFast());
     }
 
     public static boolean isWebM(TLRPC.Document document) {
@@ -10683,120 +10684,7 @@ public class MessageObject {
         return webDocument != null && webDocument.mime_type.startsWith("video/");
     }
 
-    public static boolean isM4aMime(String mime) {
-        if (mime == null) {
-            return false;
-        }
-        String value = mime.trim().toLowerCase(Locale.ROOT);
-        int separator = value.indexOf(';');
-        if (separator >= 0) {
-            value = value.substring(0, separator).trim();
-        }
-        return value.equals("audio/m4a")
-                || value.equals("audio/x-m4a")
-                || value.equals("audio/mp4")
-                || value.equals("audio/mp4a")
-                || value.equals("audio/mp4a-latm")
-                || value.equals("audio/aac")
-                || value.equals("audio/x-aac")
-                || value.equals("audio/x-mp4")
-                || value.equals("audio/3gpp")
-                || value.equals("audio/3gpp2");
-    }
-
-    public static boolean isM4aDocument(TLRPC.Document document) {
-        if (document == null) {
-            return false;
-        }
-        if (isM4aMime(document.mime_type)) {
-            return true;
-        }
-        return isM4aFileName(FileLoader.getDocumentFileName(document));
-    }
-
-    public static boolean isM4aFileName(String path) {
-        if (path == null) {
-            return false;
-        }
-        String name = path.trim().toLowerCase(Locale.ROOT);
-        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
-        if (slash >= 0) {
-            name = name.substring(slash + 1);
-        }
-        int query = name.indexOf('?');
-        if (query >= 0) {
-            name = name.substring(0, query);
-        }
-        return name.endsWith(".m4a") || name.endsWith(".m4b") || name.endsWith(".m4p") || name.endsWith(".m4r")
-                || name.endsWith(".aac") || name.endsWith(".3gp") || name.endsWith(".3g2")
-                || name.contains(".m4a.") || name.contains(".m4b.");
-    }
-
-    /**
-     * True when the file is an ISO BMFF container (M4A, MP4, 3GP), including one that starts with a
-     * free, wide, skip, or uuid box, or an ID3 tag in front of ftyp. Audio playback must not open these.
-     */
-    public static boolean fileStartsWithIsoBmff(File file) {
-        if (file == null || !file.isFile()) {
-            return false;
-        }
-        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
-            long length = raf.length();
-            if (length < 8) {
-                return false;
-            }
-            long pos = 0;
-            byte[] header = new byte[10];
-            raf.readFully(header, 0, 3);
-            if (header[0] == 'I' && header[1] == 'D' && header[2] == '3') {
-                if (length < 10) {
-                    return true;
-                }
-                raf.seek(0);
-                raf.readFully(header);
-                int tagSize = ((header[6] & 0x7f) << 21) | ((header[7] & 0x7f) << 14) | ((header[8] & 0x7f) << 7) | (header[9] & 0x7f);
-                pos = 10L + tagSize;
-                if ((header[5] & 0x10) != 0) {
-                    pos += 10;
-                }
-            }
-            for (int box = 0; box < 16 && pos + 8 <= length && pos < 1024L * 1024L; box++) {
-                raf.seek(pos);
-                long size = Integer.toUnsignedLong(raf.readInt());
-                byte[] typeBytes = new byte[4];
-                raf.readFully(typeBytes);
-                String type = new String(typeBytes, java.nio.charset.StandardCharsets.US_ASCII);
-                long headerSize = 8;
-                if (size == 1) {
-                    if (pos + 16 > length) {
-                        return true;
-                    }
-                    size = raf.readLong();
-                    headerSize = 16;
-                } else if (size == 0) {
-                    size = length - pos;
-                }
-                if (size < headerSize || pos + size < pos) {
-                    return true;
-                }
-                if ("ftyp".equals(type) || "styp".equals(type) || "moov".equals(type) || "mdat".equals(type) || "moof".equals(type) || "sidx".equals(type)) {
-                    return true;
-                }
-                if (!"free".equals(type) && !"wide".equals(type) && !"skip".equals(type) && !"uuid".equals(type)) {
-                    return false;
-                }
-                pos += size;
-            }
-            return pos > length;
-        } catch (Exception e) {
-            return true;
-        }
-    }
-
     public static boolean isMusicDocument(TLRPC.Document document) {
-        if (isM4aDocument(document)) {
-            return false;
-        }
         if (document != null) {
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
@@ -11322,7 +11210,7 @@ public class MessageObject {
     }
 
     public String getStickerChar() {
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document != null) {
             for (TLRPC.DocumentAttribute attribute : document.attributes) {
                 if (attribute instanceof TLRPC.TL_documentAttributeSticker) {
@@ -11575,7 +11463,8 @@ public class MessageObject {
         if (type != 1000) {
             return type == TYPE_STICKER;
         }
-        return isStickerDocument(getDocument()) || isVideoSticker(getDocument());
+        TLRPC.Document doc = getDocumentFast();
+        return isStickerDocument(doc) || isVideoSticker(doc);
     }
 
     public boolean isAnimatedSticker() {
@@ -11589,7 +11478,7 @@ public class MessageObject {
         if (emojiAnimatedStickerId != null && emojiAnimatedSticker == null) {
             return true;
         }
-        return isAnimatedStickerDocument(getDocument(), emojiAnimatedSticker != null || !isSecretChat || isOut());
+        return isAnimatedStickerDocument(getDocumentFast(), emojiAnimatedSticker != null || !isSecretChat || isOut());
     }
 
     public boolean isAnyKindOfSticker() {
@@ -11621,7 +11510,7 @@ public class MessageObject {
     }
 
     public boolean isDocument() {
-        return getDocument() != null && !isVideo() && !isMusic() && !isVoice() && !isAnyKindOfSticker();
+        return getDocumentFast() != null && !isVideo() && !isMusic() && !isVoice() && !isAnyKindOfSticker();
     }
 
     public boolean isVoice() {
@@ -11726,7 +11615,7 @@ public class MessageObject {
     }
 
     public boolean isNewGif() {
-        return getMedia(messageOwner) != null && isNewGifDocument(getDocument());
+        return getMedia(messageOwner) != null && isNewGifDocument(getDocumentFast());
     }
 
     public boolean isAndroidTheme() {
@@ -11757,7 +11646,7 @@ public class MessageObject {
     }
 
     public String getMusicTitle(boolean unknown) {
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document != null) {
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
@@ -11823,7 +11712,7 @@ public class MessageObject {
         if (attributeDuration > 0) {
             return attributeDuration;
         }
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document == null && type == TYPE_STORY) {
             TL_stories.StoryItem storyItem = getMedia(messageOwner).storyItem;
             if (storyItem != null && storyItem.media != null) {
@@ -11848,7 +11737,7 @@ public class MessageObject {
     }
 
     public String getArtworkUrl(boolean small) {
-        return getArtworkUrl(getDocument(), small);
+        return getArtworkUrl(getDocumentFast(), small);
     }
 
     public static String getArtworkUrl(TLRPC.Document document, boolean small) {
@@ -11891,7 +11780,7 @@ public class MessageObject {
     }
 
     public String getMusicAuthor(boolean unknown) {
-        TLRPC.Document document = getDocument();
+        TLRPC.Document document = getDocumentFast();
         if (document != null) {
             boolean isVoice = false;
             for (int a = 0; a < document.attributes.size(); a++) {
@@ -12387,7 +12276,7 @@ public class MessageObject {
             if (preview.thumb != null) {
                 File file = FileLoader.getInstance(currentAccount).getPathToAttach(preview.thumb, useFileDatabaseQueue);
                 if (!mediaExists) {
-                    mediaExists = file.exists() || preview.thumb instanceof TLRPC.TL_photoStrippedSize;
+                    mediaExists = FilePathDatabase.fileExists(file) || preview.thumb instanceof TLRPC.TL_photoStrippedSize;
                 }
             }
         } else if (type == TYPE_PHOTO) {
@@ -12395,56 +12284,59 @@ public class MessageObject {
             if (currentPhotoObject != null) {
                 File file = FileLoader.getInstance(currentAccount).getPathToMessage(messageOwner, useFileDatabaseQueue);
                 if (needDrawBluredPreview()) {
-                    mediaExists = new File(file.getAbsolutePath() + ".enc").exists();
+                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
                 }
                 if (!mediaExists) {
-                    mediaExists = file.exists();
+                    mediaExists = FilePathDatabase.fileExists(file);
                 }
             }
         }
         if (!mediaExists && type == TYPE_GIF || type == TYPE_VIDEO || type == TYPE_FILE || type == TYPE_VOICE || type == TYPE_MUSIC || type == TYPE_ROUND_VIDEO) {
             if (messageOwner.attachPath != null && messageOwner.attachPath.length() > 0) {
                 File f = new File(messageOwner.attachPath);
-                attachPathExists = f.exists();
+                attachPathExists = FilePathDatabase.fileExists(f);
             }
             if (!attachPathExists) {
                 File file;
-                if (type == TYPE_VIDEO && needDrawBluredPreview() && isLivePhoto() && getDocument() != null) {
-                    file = FileLoader.getInstance(currentAccount).getPathToAttach(getDocument(), null, true, useFileDatabaseQueue);
+                if (type == TYPE_VIDEO && needDrawBluredPreview() && isLivePhoto() && getDocumentFast() != null) {
+                    file = FileLoader.getInstance(currentAccount).getPathToAttach(getDocumentFast(), null, true, useFileDatabaseQueue);
                 } else {
                     file = FileLoader.getInstance(currentAccount).getPathToMessage(messageOwner, useFileDatabaseQueue);
                 }
                 if (type == TYPE_VIDEO && needDrawBluredPreview() || isVoiceOnce() || isRoundOnce()) {
-                    mediaExists = new File(file.getAbsolutePath() + ".enc").exists();
+                    mediaExists = FilePathDatabase.fileExists(new File(file.getAbsolutePath() + ".enc"));
                 }
                 if (!mediaExists) {
-                    mediaExists = file.exists();
+                    mediaExists = FilePathDatabase.fileExists(file);
                 }
             }
         }
         if (!mediaExists) {
-            TLRPC.Document document = getDocument();
+            TLRPC.Document document = getDocumentFast();
             if (document != null) {
                 if (isWallpaper()) {
-                    mediaExists = FileLoader.getInstance(currentAccount).getPathToAttach(document, null, true, useFileDatabaseQueue).exists();
+                    mediaExists = FilePathDatabase.fileExists(FileLoader.getInstance(currentAccount).getPathToAttach(document, null, true, useFileDatabaseQueue));
                 } else {
-                    mediaExists = FileLoader.getInstance(currentAccount).getPathToAttach(document, null, false, useFileDatabaseQueue).exists();
+                    mediaExists = FilePathDatabase.fileExists(FileLoader.getInstance(currentAccount).getPathToAttach(document, null, false, useFileDatabaseQueue));
                 }
             } else if (type == MessageObject.TYPE_TEXT) {
                 TLRPC.PhotoSize currentPhotoObject = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, AndroidUtilities.getPhotoSize());
                 if (currentPhotoObject == null) {
                     return;
                 }
-                mediaExists = FileLoader.getInstance(currentAccount).getPathToAttach(currentPhotoObject, null, true, useFileDatabaseQueue).exists();
+                mediaExists = FilePathDatabase.fileExists(FileLoader.getInstance(currentAccount).getPathToAttach(currentPhotoObject, null, true, useFileDatabaseQueue));
             } else if (type == MessageObject.TYPE_ACTION_PHOTO) {
                 TLRPC.Photo photo = messageOwner.action.photo;
                 if (photo == null || photo.video_sizes.isEmpty()) {
                     return;
                 }
-                mediaExists = FileLoader.getInstance(currentAccount).getPathToAttach(photo.video_sizes.get(0), null, true, useFileDatabaseQueue).exists();
+                mediaExists = FilePathDatabase.fileExists(FileLoader.getInstance(currentAccount).getPathToAttach(photo.video_sizes.get(0), null, true, useFileDatabaseQueue));
             }
         }
         updateQualitiesCached(useFileDatabaseQueue);
+        if (!mediaExists && Boolean.TRUE.equals(videoQualitiesCached) && highestQuality != null) {
+            mediaExists = highestQuality.isCached();
+        }
     }
 
     public void setQuery(String query) {

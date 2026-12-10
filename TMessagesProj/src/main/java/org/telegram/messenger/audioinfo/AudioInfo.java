@@ -18,7 +18,7 @@ package org.telegram.messenger.audioinfo;
 import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
 
-import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.audioinfo.m4a.M4AInfo;
 import org.telegram.messenger.audioinfo.mp3.MP3Info;
 
 import java.io.BufferedInputStream;
@@ -148,15 +148,14 @@ public abstract class AudioInfo {
 
 	public static AudioInfo getAudioInfo(File file) {
         try {
-            if (MessageObject.isM4aFileName(file.getAbsolutePath()) || MessageObject.fileStartsWithIsoBmff(file)) {
-                return null;
-            }
             byte header[] = new byte[12];
             RandomAccessFile randomAccessFile = new RandomAccessFile(file, "r");
             randomAccessFile.readFully(header, 0, 8);
             randomAccessFile.close();
             InputStream input = new BufferedInputStream(new FileInputStream(file));
-            if (header[0] == 'f' && header[1] == 'L' && header[2] == 'a' && header[3] == 'c') {
+            if (header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p') {
+                return new M4AInfo(input);
+            } else if (header[0] == 'f' && header[1] == 'L' && header[2] == 'a' && header[3] == 'c') {
 				OtherAudioInfo info = new OtherAudioInfo(file);
 				if (info.failed) return null;
 				return info;

@@ -22,7 +22,6 @@ import androidx.annotation.NonNull;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MessageObject;
 import org.telegram.ui.ActionBar.Theme;
 
 import java.io.File;
@@ -97,13 +96,7 @@ public class RecordedAudioPlayerView extends View {
                 public void onRenderedFirstFrame() {}
             });
         }
-        File audioFile = new File(audioPath);
-        if (MessageObject.isM4aFileName(audioPath) || MessageObject.fileStartsWithIsoBmff(audioFile)) {
-            player.releasePlayer(true);
-            player = null;
-            return;
-        }
-        player.preparePlayer(Uri.fromFile(audioFile), "other", true);
+        player.preparePlayer(Uri.fromFile(new File(audioPath)), "other");
         updateNewText(false);
 
         lastWaveformWidth = 0;

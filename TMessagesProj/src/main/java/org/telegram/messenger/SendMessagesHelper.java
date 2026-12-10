@@ -4986,7 +4986,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 newMsg.reply_to.flags |= 16;
                 newMsg.reply_to.reply_to_msg_id = replyToMsg.getId();
-                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0) && replyToTopMsg.getId() != 1) {
+                // bot forums need top_msg_id even for messages sent straight into the topic, or the server drops them into "All"
+                final boolean botForumTopic = replyToTopMsg != null && replyToTopMsg == replyToMsg && replyToTopMsg.isTopicMainMessage && BotForumHelper.isBotForum(currentAccount, peer);
+                if (replyToTopMsg != null && (replyToTopMsg != replyToMsg || ephemeralReceiverBotId != 0 || botForumTopic) && replyToTopMsg.getId() != 1) {
                     newMsg.reply_to.reply_to_top_id = replyToTopMsg.getId();
                     newMsg.reply_to.flags |= 2;
                     if (replyToTopMsg.isTopicMainMessage) {
@@ -9397,7 +9399,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         boolean isVoice = false;
         int duration = 0;
         Bitmap cover = null;
-        if (extL.equals("mp3")) {
+        if (extL.equals("mp3") || extL.equals("m4a")) {
             AudioInfo audioInfo = AudioInfo.getAudioInfo(f);
             if (audioInfo != null) {
                 long d = audioInfo.getDuration();
@@ -9509,8 +9511,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                         document.mime_type = "audio/mpeg";
                         break;
                     case "m4a":
-                    case "m4b":
-                        document.mime_type = "application/octet-stream";
+                        document.mime_type = "audio/m4a";
                         break;
                     case "ogg":
                         document.mime_type = "audio/ogg";

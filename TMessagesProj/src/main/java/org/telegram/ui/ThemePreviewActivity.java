@@ -5147,7 +5147,7 @@ public class ThemePreviewActivity extends BaseFragment implements DownloadContro
                     message.media = new TLRPC.TL_messageMediaDocument();
                     message.media.flags |= 3;
                     message.media.document = new TLRPC.TL_document();
-                    message.media.document.mime_type = "audio/mpeg";
+                    message.media.document.mime_type = "audio/mp4";
                     message.media.document.file_reference = new byte[0];
                     TLRPC.TL_documentAttributeAudio audio = new TLRPC.TL_documentAttributeAudio();
                     audio.duration = 243;
