@@ -6476,12 +6476,7 @@ public class MessagesController extends BaseController implements NotificationCe
                             continue;
                         }
                         if (checkViewer && viewerObject != null && viewerObject.currentAccount == currentAccount && viewerObject.getDialogId() == dialogId && mids.contains(viewerObject.getId())) {
-                            final int id = viewerObject.getId();
-                            mids.remove((Integer) id);
-                            viewerObject.forceExpired = true;
-                            final long taskId = createDeleteShowOnceTask(dialogId, id);
-                            SecretMediaViewer.getInstance().setOnClose(() -> doDeleteShowOnceTask(taskId, dialogId, id));
-                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, viewerObject.messageOwner);
+                            mids.remove((Integer) viewerObject.getId());
                         }
                         if (!mids.isEmpty()) {
                             getMessagesStorage().emptyMessagesMedia(dialogId, mids);

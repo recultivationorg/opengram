@@ -16419,27 +16419,55 @@ public class ChatActivity extends BaseFragment implements
             return null;
         }
         if (readNow) {
-            final boolean delete = messageObject.messageOwner.ttl != 0x7FFFFFFF;
-            final int ttl = messageObject.messageOwner.ttl == 0x7FFFFFFF ? 0 : messageObject.messageOwner.ttl;
+            if (isViewOnce(messageObject)) {
+                markSecretMessageReadWithoutExpiry(messageObject);
+                return null;
+            }
+            final int ttl = messageObject.messageOwner.ttl;
             messageObject.messageOwner.destroyTime = ttl + getConnectionsManager().getCurrentTime();
             if (currentEncryptedChat != null) {
                 getMessagesController().markMessageAsRead(dialog_id, messageObject.messageOwner.random_id, ttl);
             } else {
-                getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete);
+                getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, true);
             }
             return null;
         } else {
             return () -> {
-                final boolean delete = messageObject.messageOwner.ttl != 0x7FFFFFFF;
-                final int ttl = messageObject.messageOwner.ttl == 0x7FFFFFFF ? 0 : messageObject.messageOwner.ttl;
+                if (isViewOnce(messageObject)) {
+                    markSecretMessageReadWithoutExpiry(messageObject);
+                    return;
+                }
+                final int ttl = messageObject.messageOwner.ttl;
                 messageObject.messageOwner.destroyTime = ttl + getConnectionsManager().getCurrentTime();
                 messageObject.messageOwner.destroyTimeMillis = ttl * 1000L + getConnectionsManager().getCurrentTimeMillis();
                 if (currentEncryptedChat != null) {
                     getMessagesController().markMessageAsRead(dialog_id, messageObject.messageOwner.random_id, ttl);
                 } else {
-                    getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, delete);
+                    getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, ttl, 0, true);
                 }
             };
+        }
+    }
+
+    private static boolean isViewOnce(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return false;
+        }
+        if (messageObject.isVoiceOnce() || messageObject.isRoundOnce()) {
+            return true;
+        }
+        if (messageObject.messageOwner.ttl == 0x7FFFFFFF) {
+            return true;
+        }
+        TLRPC.MessageMedia media = MessageObject.getMedia(messageObject.messageOwner);
+        return media != null && media.ttl_seconds == 0x7FFFFFFF;
+    }
+
+    private void markSecretMessageReadWithoutExpiry(MessageObject messageObject) {
+        if (currentEncryptedChat != null) {
+            getMessagesController().markMessageAsRead(dialog_id, messageObject.messageOwner.random_id, 0);
+        } else {
+            getMessagesController().markMessageAsRead2(dialog_id, messageObject.getId(), null, 0, 0, false);
         }
     }
 
