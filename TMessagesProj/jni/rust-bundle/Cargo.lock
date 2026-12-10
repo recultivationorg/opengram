@@ -352,7 +352,6 @@ dependencies = [
  "tinyasr",
  "tinylid",
  "tlottie",
- "twidget_client",
 ]
 
 [[package]]
@@ -387,6 +386,7 @@ version = "0.1.0"
 name = "tlottie"
 version = "1.0.7"
 
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
