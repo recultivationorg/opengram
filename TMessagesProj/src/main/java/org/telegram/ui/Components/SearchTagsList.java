@@ -645,22 +645,11 @@ public class SearchTagsList extends FrameLayout implements NotificationCenter.No
             adapter.notifyDataSetChanged();
         }
 
-        if (shownPremiumLayout = false) {
-            createPremiumLayout();
-            if (!notify) {
-                premiumLayout.setVisibility(View.VISIBLE);
-                premiumLayout.setAlpha(0f);
-                premiumLayout.animate().alpha(1f).start();
-            }
-        } else if (premiumLayout != null) {
-            if (notify) {
-                premiumLayout.animate().alpha(0f).withEndAction(() -> {
-                    premiumLayout.setVisibility(View.GONE);
-                }).start();
-            } else {
-                premiumLayout.setAlpha(1f);
-                premiumLayout.setVisibility(View.VISIBLE);
-            }
+        shownPremiumLayout = false;
+        if (premiumLayout != null) {
+            premiumLayout.animate().cancel();
+            premiumLayout.setAlpha(0f);
+            premiumLayout.setVisibility(View.GONE);
         }
     }
 

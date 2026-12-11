@@ -1213,9 +1213,6 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
         }
         filterReactions(visibleReactions);
         showExpandableReactions = !hitLimit && (!allReactionsAvailable && visibleReactions.size() > 16 || allReactionsAvailable && !UserConfig.getInstance(currentAccount).isPremium() && MessagesController.getInstance(currentAccount).premiumFeaturesBlocked());
-        if (type == TYPE_TAGS && !UserConfig.getInstance(currentAccount).isPremium()) {
-            showExpandableReactions = false;
-        }
         if (type == TYPE_STICKER_SET_EMOJI) {
             showExpandableReactions = true;
         }
@@ -1483,24 +1480,22 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             }
         }
 
-        if (type != TYPE_TAGS || UserConfig.getInstance(currentAccount).isPremium()) {
-            ArrayList<TLRPC.Reaction> recentReactions = MediaDataController.getInstance(currentAccount).getRecentReactions();
-            for (int i = 0; i < recentReactions.size(); i++) {
-                ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(recentReactions.get(i));
-                if (!hashSet.contains(visibleReaction)) {
-                    hashSet.add(visibleReaction);
-                    visibleReactions.add(visibleReaction);
-                }
+        ArrayList<TLRPC.Reaction> recentReactions = MediaDataController.getInstance(currentAccount).getRecentReactions();
+        for (int i = 0; i < recentReactions.size(); i++) {
+            ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromTL(recentReactions.get(i));
+            if (!hashSet.contains(visibleReaction)) {
+                hashSet.add(visibleReaction);
+                visibleReactions.add(visibleReaction);
             }
+        }
 
-            //fill default reactions
-            List<TLRPC.TL_availableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
-            for (int i = 0; i < enabledReactions.size(); i++) {
-                ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(enabledReactions.get(i));
-                if (!hashSet.contains(visibleReaction)) {
-                    hashSet.add(visibleReaction);
-                    visibleReactions.add(visibleReaction);
-                }
+        //fill default reactions
+        List<TLRPC.TL_availableReaction> enabledReactions = MediaDataController.getInstance(currentAccount).getEnabledReactionsList();
+        for (int i = 0; i < enabledReactions.size(); i++) {
+            ReactionsLayoutInBubble.VisibleReaction visibleReaction = ReactionsLayoutInBubble.VisibleReaction.fromEmojicon(enabledReactions.get(i));
+            if (!hashSet.contains(visibleReaction)) {
+                hashSet.add(visibleReaction);
+                visibleReactions.add(visibleReaction);
             }
         }
     }
@@ -2057,7 +2052,7 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
             }
 
             final boolean userIsPremium = UserConfig.getInstance(currentAccount).isPremium();
-            isLocked = type == TYPE_TAGS && !userIsPremium || type == TYPE_MESSAGE_EFFECTS && react.premium && !userIsPremium;
+            isLocked = type == TYPE_MESSAGE_EFFECTS && react.premium && !userIsPremium;
             if (isLocked && lockIconView == null) {
                 lockIconView = new PremiumLockIconView(getContext(), PremiumLockIconView.TYPE_STICKERS_PREMIUM_LOCKED);
                 lockIconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
