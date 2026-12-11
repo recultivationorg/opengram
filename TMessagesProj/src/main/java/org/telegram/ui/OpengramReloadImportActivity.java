@@ -21,6 +21,7 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.OpengramClientFingerprint;
+import org.telegram.messenger.OpengramReloadRecovery;
 import org.telegram.messenger.OpengramReloadCrypto;
 import org.telegram.messenger.OpengramReloadImportMachine;
 import org.telegram.messenger.OpengramReloadWords;
@@ -352,6 +353,7 @@ public class OpengramReloadImportActivity extends BaseFragment {
 
         @Override
         public void commit(OpengramReloadImportMachine.Done done) {
+            OpengramReloadRecovery.markPending(ApplicationLoader.applicationContext, currentAccount);
             reloadOp = ConnectionsManager.getInstance(currentAccount).beginCommitPermAuthKey((ok, ignoredDc, ignoredKey) -> AndroidUtilities.runOnUIThread(() -> {
                 reloadOp = 0;
                 done.onComplete(ok);
@@ -365,6 +367,9 @@ public class OpengramReloadImportActivity extends BaseFragment {
         public void rollback(OpengramReloadImportMachine.Done done) {
             reloadOp = ConnectionsManager.getInstance(currentAccount).beginRollbackPermAuthKey((ok, ignoredDc, ignoredKey) -> AndroidUtilities.runOnUIThread(() -> {
                 reloadOp = 0;
+                if (ok) {
+                    OpengramReloadRecovery.clearPending(ApplicationLoader.applicationContext, currentAccount);
+                }
                 done.onComplete(ok);
             }));
             if (reloadOp == 0) {
@@ -413,7 +418,11 @@ public class OpengramReloadImportActivity extends BaseFragment {
             }
             accepted = true;
             login.completeReload(serverUser);
-            return UserConfig.getInstance(currentAccount).isClientActivated();
+            boolean activated = UserConfig.getInstance(currentAccount).isClientActivated();
+            if (activated) {
+                OpengramReloadRecovery.clearPending(ApplicationLoader.applicationContext, currentAccount);
+            }
+            return activated;
         }
 
         @Override

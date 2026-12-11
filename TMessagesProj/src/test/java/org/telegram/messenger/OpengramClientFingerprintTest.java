@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Random;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -137,6 +138,9 @@ public class OpengramClientFingerprintTest {
         assertEquals(3600, OpengramClientFingerprint.offsetOf("Europe/Berlin", january()));
         assertEquals(7200, OpengramClientFingerprint.offsetOf("Europe/Berlin", july()));
         assertEquals(0, OpengramClientFingerprint.offsetOf("0", july()));
+        assertEquals(0, OpengramClientFingerprint.offsetOf("999999999999", july()));
+        assertFalse(OpengramClientFingerprint.acceptable("Pixel", "999999999999"));
+        assertTrue(OpengramClientFingerprint.acceptable("Pixel", "Europe/Berlin"));
     }
 
     private static long january() {

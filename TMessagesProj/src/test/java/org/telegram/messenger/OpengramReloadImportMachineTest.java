@@ -62,6 +62,26 @@ public class OpengramReloadImportMachineTest {
     }
 
     @Test
+    public void lateStageDoesNotRollBackANewerImport() {
+        Fake backend = new Fake();
+        backend.stageNow = false;
+        OpengramReloadImportMachine machine = new OpengramReloadImportMachine(backend);
+        Result first = new Result();
+        machine.start(2, key(), 7, first);
+        OpengramReloadImportMachine.Done late = backend.stageDone;
+        machine.cancel();
+        assertEquals(OpengramReloadImportMachine.CANCELLED, first.reason);
+        backend.stageNow = true;
+        Result second = new Result();
+        assertTrue(machine.start(2, key(), 7, second));
+        assertTrue(second.success);
+        assertEquals(0, backend.rollbacks);
+        late.onComplete(true);
+        assertEquals(0, backend.rollbacks);
+        assertEquals(7L, backend.activatedId);
+    }
+
+    @Test
     public void cancelBeforeStageCompletesRollsBackALateSuccess() {
         Fake backend = new Fake();
         backend.stageNow = false;

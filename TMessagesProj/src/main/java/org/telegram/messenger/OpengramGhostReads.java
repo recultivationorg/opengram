@@ -500,10 +500,26 @@ public final class OpengramGhostReads {
         final long uid = clientUserId;
         final int accountAtClear = account;
         MessagesController.getInstance(accountAtClear).dropPendingReadTasks();
-        Utilities.globalQueue.postRunnable(() -> {
+        Handler handler = Utilities.globalQueue.getHandlerSync();
+        if (handler != null && Thread.currentThread() == handler.getLooper().getThread()) {
             deleteLegacy();
             deleteUser(uid);
+            return;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                deleteLegacy();
+                deleteUser(uid);
+            } finally {
+                latch.countDown();
+            }
         });
+        try {
+            latch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     public static void flush(int account) {

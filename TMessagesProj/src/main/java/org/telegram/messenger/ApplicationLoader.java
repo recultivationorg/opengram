@@ -264,6 +264,7 @@ public class ApplicationLoader extends Application {
                 FeedReports.resume(a);
             }
         }
+        OpengramReloadRecovery.recoverOrphanedKeys(applicationContext);
         if (!SharedConfig.ghostModeMigrated) {
             SharedConfig.ghostModeMigrated = true;
             SharedConfig.saveConfig();

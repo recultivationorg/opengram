@@ -1701,7 +1701,13 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         TLRPC.TL_auth_authorization authorization = new TLRPC.TL_auth_authorization();
         authorization.user = serverUser;
-        onAuthSuccess(authorization, false, false);
+        boolean restoreSync = syncContacts;
+        syncContacts = false;
+        try {
+            onAuthSuccess(authorization, false, false);
+        } finally {
+            syncContacts = restoreSync;
+        }
     }
 
     private void placeReloadButton(boolean proxyShown) {
@@ -1730,7 +1736,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         MessagesController.getInstance(currentAccount).cleanup();
         UserConfig.getInstance(currentAccount).syncContacts = syncContacts;
         UserConfig.getInstance(currentAccount).setCurrentUser(res.user);
-        UserConfig.getInstance(currentAccount).saveConfig(true);
+        if (!clearSharedIfEmpty) {
+            UserConfig.getInstance(currentAccount).saveConfigBlocking(true);
+        } else {
+            UserConfig.getInstance(currentAccount).saveConfig(true);
+        }
         MessagesStorage.getInstance(currentAccount).cleanup(true);
         ArrayList<TLRPC.User> users = new ArrayList<>();
         users.add(res.user);

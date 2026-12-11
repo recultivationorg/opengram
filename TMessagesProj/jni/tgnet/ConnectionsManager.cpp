@@ -651,7 +651,7 @@ bool ConnectionsManager::rollbackStagedKey() {
 }
 
 int ConnectionsManager::beginReload(int kind, int32_t dcId, const uint8_t *key256, jobject callback) {
-    if (callback == nullptr || kind < 1 || kind > 4) {
+    if (callback == nullptr || kind < 1 || kind > 5) {
         return 0;
     }
     if (kind == 2 && (dcId < 1 || dcId > 5)) {
@@ -753,6 +753,26 @@ int ConnectionsManager::beginReload(int kind, int32_t dcId, const uint8_t *key25
             reloadStagedDc = 0;
             forgetReload(op);
             deliverReload(op, true, (int32_t) currentDatacenterId, nullptr);
+            return;
+        }
+        if (op->kind == 5) {
+            Datacenter *datacenter = getDatacenterWithId(currentDatacenterId);
+            bool cleared = false;
+            if (datacenter != nullptr) {
+                datacenter->suspendConnections(true);
+                datacenter->clearAuthKey(HandshakeTypeAll);
+                cleared = true;
+            }
+            bool saved = cleared && saveConfig(true);
+            if (saved) {
+                reloadConfigHold = false;
+                reloadDcSaved = false;
+                reloadCommitDurable = false;
+                reloadRolledBack = true;
+                reloadStagedDc = 0;
+            }
+            forgetReload(op);
+            deliverReload(op, saved, 0, nullptr);
             return;
         }
         if (reloadRolledBack || (!reloadConfigHold && !reloadDcSaved && !reloadCommitDurable)) {

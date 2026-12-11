@@ -78,6 +78,8 @@ import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.ILocationServiceProvider;
 import org.telegram.messenger.LocationController;
+import org.telegram.messenger.OpengramOutboundGuard;
+import org.telegram.messenger.OpengramOutboundGuard;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
@@ -1853,6 +1855,9 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
             if (expand) {
                 LocationController.SharingLocationInfo info = getLocationController().getSharingLocationInfo(dialogId);
                 if (info != null) {
+                    if (OpengramOutboundGuard.reject(currentAccount, info.did)) {
+                        return;
+                    }
                     TLRPC.TL_messages_editMessage req = new TLRPC.TL_messages_editMessage();
                     req.peer = getMessagesController().getInputPeer(info.did);
                     req.id = info.mid;

@@ -690,6 +690,7 @@ public class ConnectionsManager extends BaseController {
     public static final int RELOAD_STAGE = 2;
     public static final int RELOAD_COMMIT = 3;
     public static final int RELOAD_ROLLBACK = 4;
+    public static final int RELOAD_DISCARD = 5;
 
     public int beginCopyPermAuthKey(ReloadCallback callback) {
         if (callback == null) {
@@ -717,6 +718,13 @@ public class ConnectionsManager extends BaseController {
             return 0;
         }
         return native_beginReload(currentAccount, RELOAD_ROLLBACK, 0, null, callback);
+    }
+
+    public int beginDiscardPersistedAuthKey(ReloadCallback callback) {
+        if (callback == null) {
+            return 0;
+        }
+        return native_beginReload(currentAccount, RELOAD_DISCARD, 0, null, callback);
     }
 
     public void cancelReload(int opId) {

@@ -159,7 +159,7 @@ public final class OpengramReloadImportMachine {
             }
         }
         if (drop) {
-            quietRollback();
+            quietRollback(gen);
         } else if (reason != 0) {
             beginRollback(reason);
         } else if (validate) {
@@ -182,7 +182,7 @@ public final class OpengramReloadImportMachine {
             }
         }
         if (quiet) {
-            quietRollback();
+            quietRollback(gen);
         } else if (reason != 0) {
             beginRollback(reason);
         } else if (commit) {
@@ -205,7 +205,7 @@ public final class OpengramReloadImportMachine {
             }
         }
         if (quiet) {
-            quietRollback();
+            quietRollback(gen);
             return;
         }
         if (reason != 0) {
@@ -252,10 +252,17 @@ public final class OpengramReloadImportMachine {
         backend.rollback(ok -> finishRollback(cleanReason, ok));
     }
 
-    private void quietRollback() {
+    private void quietRollback(int gen) {
+        synchronized (lock) {
+            if (busy || rollingBack || generation != gen + 1) {
+                return;
+            }
+            rollingBack = true;
+        }
         backend.rollback(ok -> {
             synchronized (lock) {
-                if (busy || rollingBack) {
+                rollingBack = false;
+                if (busy || generation != gen + 1) {
                     return;
                 }
                 rollbackRequired = !ok;

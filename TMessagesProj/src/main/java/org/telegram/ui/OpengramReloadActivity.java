@@ -6,11 +6,13 @@ import static org.telegram.messenger.LocaleController.getString;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.os.PersistableBundle;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.TypedValue;
@@ -302,7 +304,7 @@ public class OpengramReloadActivity extends BaseFragment {
         char[] passphrase = words.toPassphrase();
         try {
             // ClipboardManager accepts only a CharSequence. The service copies that text into its own process, and this screen cannot wipe the service copy in place.
-            if (AndroidUtilities.addToClipboard(new PassphraseClip(passphrase))) {
+            if (copySensitive(new PassphraseClip(passphrase))) {
                 if (clipboardSecret != null) {
                     Arrays.fill(clipboardSecret, '\0');
                 }
@@ -316,6 +318,28 @@ public class OpengramReloadActivity extends BaseFragment {
             if (passphrase != null) {
                 Arrays.fill(passphrase, '\0');
             }
+        }
+    }
+
+    private boolean copySensitive(CharSequence text) {
+        if (ApplicationLoader.applicationContext == null) {
+            return false;
+        }
+        try {
+            ClipboardManager manager = (ClipboardManager) ApplicationLoader.applicationContext.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (manager == null) {
+                return false;
+            }
+            ClipData clip = ClipData.newPlainText("", text);
+            if (Build.VERSION.SDK_INT >= 33) {
+                PersistableBundle extras = new PersistableBundle();
+                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                clip.getDescription().setExtras(extras);
+            }
+            manager.setPrimaryClip(clip);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 

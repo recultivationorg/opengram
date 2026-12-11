@@ -276,7 +276,7 @@
     <string name="OpengramReloadWordN">Слово %1$d</string>
     <string name="OpengramReloadContinue">Продолжить</string>
     <string name="OpengramReloadSave">Сохранить файл сессии</string>
-    <string name="OpengramReloadSaveInfo">Файл зашифрован. Храните его вместе с 12 словами и отдельно от всего остального с этого устройства.</string>
+    <string name="OpengramReloadSaveInfo">Файл зашифрован. Храните его отдельно от 12 слов. Тот, у кого есть и файл, и слова, может восстановить эту сессию.</string>
     <string name="OpengramReloadSaveFailed">Не удалось сохранить файл сессии.</string>
     <string name="OpengramReloadImportInfo">Выберите файл сессии и введите парольную фразу из 12 слов, которой он зашифрован.</string>
     <string name="OpengramReloadChooseFile">Выбрать файл</string>

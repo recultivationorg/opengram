@@ -3392,7 +3392,7 @@
     <string name="OpengramReloadWordN">Word %1$d</string>
     <string name="OpengramReloadContinue">Continue</string>
     <string name="OpengramReloadSave">Save session file</string>
-    <string name="OpengramReloadSaveInfo">The file is encrypted. Keep it with the 12 words, and not with anything else from this device.</string>
+    <string name="OpengramReloadSaveInfo">The file is encrypted. Keep it apart from the 12 words. Anyone who has both can restore this session.</string>
     <string name="OpengramReloadSaveFailed">The session file could not be saved.</string>
     <string name="OpengramReloadImportInfo">Choose a session file and enter the 12-word passphrase it was encrypted with.</string>
     <string name="OpengramReloadChooseFile">Choose file</string>

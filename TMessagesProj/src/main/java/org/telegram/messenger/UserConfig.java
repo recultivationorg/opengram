@@ -141,7 +141,15 @@ public class UserConfig extends BaseController {
     }
 
     public void saveConfig(boolean withFile) {
-        NotificationCenter.getInstance(currentAccount).doOnIdle(() -> {
+        saveConfig(withFile, false);
+    }
+
+    public void saveConfigBlocking(boolean withFile) {
+        saveConfig(withFile, true);
+    }
+
+    private void saveConfig(boolean withFile, boolean blocking) {
+        Runnable write = () -> {
             if (!configLoaded) {
                 return;
             }
@@ -233,12 +241,21 @@ public class UserConfig extends BaseController {
                         editor.remove("user");
                     }
 
-                    editor.apply();
+                    if (blocking) {
+                        editor.commit();
+                    } else {
+                        editor.apply();
+                    }
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
             }
-        });
+        };
+        if (blocking) {
+            write.run();
+        } else {
+            NotificationCenter.getInstance(currentAccount).doOnIdle(write);
+        }
     }
 
     public static boolean isValidAccount(int num) {

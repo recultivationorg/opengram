@@ -137,7 +137,7 @@ public final class OpengramClientFingerprint {
     }
 
     public static boolean acceptable(String deviceModel, String timezone) {
-        return text(deviceModel, 128) && text(timezone, 64);
+        return text(deviceModel, 128) && text(timezone, 64) && offsetFits(timezone);
     }
 
     public static void rerollAndRestart(Activity activity, int account) {
@@ -198,10 +198,33 @@ public final class OpengramClientFingerprint {
     }
 
     static int offsetOf(String stored, long nowMillis) {
-        if (fixedOffset(stored)) {
-            return Integer.parseInt(stored);
+        if (stored != null && stored.length() > 0 && fixedOffset(stored)) {
+            try {
+                long value = Long.parseLong(stored);
+                if (value > Integer.MAX_VALUE || value < Integer.MIN_VALUE) {
+                    return 0;
+                }
+                return (int) value;
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        if (stored == null) {
+            return 0;
         }
         return TimeZone.getTimeZone(stored).getOffset(nowMillis) / 1000;
+    }
+
+    private static boolean offsetFits(String timezone) {
+        if (timezone == null || timezone.length() == 0 || !fixedOffset(timezone)) {
+            return timezone != null;
+        }
+        try {
+            long value = Long.parseLong(timezone);
+            return value <= Integer.MAX_VALUE && value >= Integer.MIN_VALUE;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
     }
 
     private static Identity draw(Store store, Random random, long nowMillis) {
