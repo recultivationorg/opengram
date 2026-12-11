@@ -19351,7 +19351,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         // [NEWS] Added was read up to here (in another session, or this one's feed.readFeed)
                         getNotificationCenter().postNotificationName(NotificationCenter.newsFeedRead, baseUpdate);
                     } else if (baseUpdate instanceof TL_update.TL_updateForYouSettings) {
-                        org.telegram.ui.NewsSettings.apply(currentAccount, ((TL_update.TL_updateForYouSettings) baseUpdate).settings);
+                        // For You settings are ignored. The constructor stays so the update still deserializes.
                     } else if (baseUpdate instanceof TL_update.TL_updateGroupCallChainBlocks) {
                         final VoIPService service = VoIPService.getSharedInstance();
                         if (service != null && service.conference != null) {
