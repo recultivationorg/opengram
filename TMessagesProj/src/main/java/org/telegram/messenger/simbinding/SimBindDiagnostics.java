@@ -89,7 +89,7 @@ final class SimBindDiagnostics {
     }
 
     void add(TL_account.inputSimBindDiagnosticEvent event) {
-        if (loggingOut || !isEnabled()) {
+        if (loggingOut || !isEnabled() || event == null || TRIGGER_SUBSCRIPTION_CHANGED.equals(event.trigger)) {
             return;
         }
         enqueue(event);

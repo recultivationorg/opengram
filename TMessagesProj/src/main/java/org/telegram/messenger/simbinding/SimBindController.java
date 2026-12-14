@@ -1,19 +1,9 @@
 package org.telegram.messenger.simbinding;
 
-import android.content.BroadcastReceiver;
-import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
-import android.os.Build;
 import android.os.SystemClock;
-import android.telephony.SubscriptionManager;
 
-import androidx.core.content.ContextCompat;
-
-import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BaseController;
-import org.telegram.messenger.FileLog;
 import org.telegram.messenger.OpengramClientFingerprint;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
@@ -22,14 +12,11 @@ import org.telegram.tgnet.tl.TL_account;
 /**
  * SIM binding (India, DoT), diagnostics only: this client never binds, reports the SIM or freezes itself. It only
  * sends account.reportSimBindDiagnostics observations ({@link SimBindDiagnostics}) while the server enables them for
- * the account, at the triggers of the spec that apply without a binding: foreground, resume, background, SIM change,
- * login and logout.
+ * the account, at foreground, resume, background, login and logout. A real SIM change is not reported.
  *
  * Threading: everything runs on the stage queue; {@link #getState()} may be read from any thread.
  */
 public class SimBindController extends BaseController {
-
-    private static final long SIM_DEBOUNCE_MS = 5_000;
 
     private static final SimBindController[] Instance = new SimBindController[UserConfig.MAX_ACCOUNT_COUNT];
 
@@ -49,7 +36,6 @@ public class SimBindController extends BaseController {
     private final SimBindDiagnostics diagnostics;
     /** The account's state as the server last pushed it; null until an updateSimBindState comes. */
     private volatile TL_account.simBindState state;
-    private Runnable pendingSimDiag;
     /** elapsedRealtime when the app went to the background, 0 before the first time. */
     private static volatile long backgroundSince;
 
@@ -79,9 +65,6 @@ public class SimBindController extends BaseController {
         if (!getUserConfig().isClientActivated()) {
             return;
         }
-        if (diagnostics.isEnabled()) {
-            ensureSimListener();
-        }
         diagnostics.onTick();
     }
 
@@ -107,10 +90,6 @@ public class SimBindController extends BaseController {
     public void cleanup() {
         Utilities.stageQueue.postRunnable(() -> {
             state = null;
-            if (pendingSimDiag != null) {
-                Utilities.stageQueue.cancelRunnable(pendingSimDiag);
-                pendingSimDiag = null;
-            }
             diagnostics.cleanup();
         });
     }
@@ -123,21 +102,6 @@ public class SimBindController extends BaseController {
             }
             diagnostics.add(diagEvent(backgroundSeconds < 0 ? SimBindDiagnostics.TRIGGER_FOREGROUND : SimBindDiagnostics.TRIGGER_RESUME));
         });
-    }
-
-    private void onSimEvent() {
-        if (!getUserConfig().isClientActivated() || !diagnostics.isEnabled()) {
-            return;
-        }
-        // one snapshot after the burst of state broadcasts of a change
-        if (pendingSimDiag != null) {
-            Utilities.stageQueue.cancelRunnable(pendingSimDiag);
-        }
-        pendingSimDiag = () -> {
-            pendingSimDiag = null;
-            diag(SimBindDiagnostics.TRIGGER_SUBSCRIPTION_CHANGED);
-        };
-        Utilities.stageQueue.postRunnable(pendingSimDiag, SIM_DEBOUNCE_MS);
     }
 
     public static void onAppForeground() {
@@ -176,74 +140,6 @@ public class SimBindController extends BaseController {
         final OpengramClientFingerprint.Identity identity = OpengramClientFingerprint.resolve(ApplicationLoader.applicationContext, currentAccount);
         final int now = (int) (System.currentTimeMillis() / 1000);
         return SimBindDiagnosticFabrication.event(identity.deviceModel, identity.timezone, trigger, now, Utilities.random);
-    }
-
-    // endregion
-
-    // region SIM events
-
-    private static volatile boolean simListenerRegistered;
-
-    private static void ensureSimListener() {
-        if (simListenerRegistered) {
-            return;
-        }
-        AndroidUtilities.runOnUIThread(() -> {
-            if (simListenerRegistered) {
-                return;
-            }
-            simListenerRegistered = true;
-            final Context context = ApplicationLoader.applicationContext;
-            if (!SimInfoReader.hasTelephony(context)) {
-                return;
-            }
-            try {
-                ContextCompat.registerReceiver(context, new BroadcastReceiver() {
-                    @Override
-                    public void onReceive(Context context, Intent intent) {
-                        dispatchSimEvent();
-                    }
-                }, new IntentFilter("android.intent.action.SIM_STATE_CHANGED"), ContextCompat.RECEIVER_NOT_EXPORTED);
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-            try {
-                final SubscriptionManager sm = (SubscriptionManager) context.getSystemService(Context.TELEPHONY_SUBSCRIPTION_SERVICE);
-                if (sm != null) {
-                    final SubscriptionManager.OnSubscriptionsChangedListener listener = new SubscriptionManager.OnSubscriptionsChangedListener() {
-                        private boolean first = true;
-
-                        @Override
-                        public void onSubscriptionsChanged() {
-                            if (first) {
-                                // the listener reports the current list right after registration
-                                first = false;
-                                return;
-                            }
-                            dispatchSimEvent();
-                        }
-                    };
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        sm.addOnSubscriptionsChangedListener(context.getMainExecutor(), listener);
-                    } else {
-                        sm.addOnSubscriptionsChangedListener(listener);
-                    }
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-        });
-    }
-
-    private static void dispatchSimEvent() {
-        Utilities.stageQueue.postRunnable(() -> {
-            for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
-                final SimBindController c = Instance[a];
-                if (c != null) {
-                    c.onSimEvent();
-                }
-            }
-        });
     }
 
     // endregion

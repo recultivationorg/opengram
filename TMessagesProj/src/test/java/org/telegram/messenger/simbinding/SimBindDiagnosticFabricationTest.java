@@ -4,7 +4,9 @@ import org.junit.Test;
 import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.tl.TL_account;
 
+import java.util.Calendar;
 import java.util.Random;
+import java.util.TimeZone;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -62,6 +64,11 @@ public class SimBindDiagnosticFabricationTest {
         for (int i = 0; i < first.subscriptions.size(); i++) {
             assertEquals(first.subscriptions.get(i).subscription_id, second.subscriptions.get(i).subscription_id);
             assertEquals(first.subscriptions.get(i).home_mcc_mnc, second.subscriptions.get(i).home_mcc_mnc);
+            assertTrue(first.subscriptions.get(i).subscription_id >= 1 && first.subscriptions.get(i).subscription_id <= 8);
+            assertEquals(i, first.subscriptions.get(i).slot_index);
+        }
+        if (first.subscriptions.size() == 2) {
+            assertTrue(first.subscriptions.get(0).subscription_id < first.subscriptions.get(1).subscription_id);
         }
         assertNotEquals(first.event_id, second.event_id);
         if (first.subscriptions.size() == 1) {
@@ -87,8 +94,24 @@ public class SimBindDiagnosticFabricationTest {
         assertEquals(event.subscriptions.get(0).home_mcc_mnc, back.subscriptions.get(0).home_mcc_mnc);
         assertEquals(event.sim.carrier, back.sim.carrier);
         assertTrue(back.background_seconds >= 1 && back.background_seconds <= 7200);
+        assertEquals(1_700_000_000, event.client_date);
+        assertLocalClock(event.client_date, "Asia/Kolkata");
+        TL_account.inputSimBindDiagnosticEvent berlin = SimBindDiagnosticFabrication.event(
+                "GooglePixel 9", "Europe/Berlin", "foreground", 1_700_000_000, new Random(4));
+        assertEquals(event.client_date, berlin.client_date);
+        assertLocalClock(berlin.client_date, "Europe/Berlin");
         data.cleanup();
         input.cleanup();
+    }
+
+    private static void assertLocalClock(int clientDate, String timezone) {
+        TimeZone zone = TimeZone.getTimeZone(timezone);
+        Calendar clock = Calendar.getInstance(zone);
+        clock.setTimeInMillis(clientDate * 1000L);
+        Calendar expected = Calendar.getInstance(zone);
+        expected.setTimeInMillis(1_700_000_000L * 1000L);
+        assertEquals(expected.get(Calendar.HOUR_OF_DAY), clock.get(Calendar.HOUR_OF_DAY));
+        assertEquals(expected.get(Calendar.MINUTE), clock.get(Calendar.MINUTE));
     }
 
     private static String countryOf(TL_account.inputSimBindDiagnosticEvent event) {

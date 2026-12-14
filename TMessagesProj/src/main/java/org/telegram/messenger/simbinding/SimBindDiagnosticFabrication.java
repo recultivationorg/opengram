@@ -5,6 +5,7 @@ import org.telegram.tgnet.tl.TL_account;
 
 import java.util.ArrayList;
 import java.util.Random;
+import java.util.TimeZone;
 
 /**
  * A diagnostic SIM snapshot that matches the reported client fingerprint and
@@ -106,17 +107,20 @@ public final class SimBindDiagnosticFabrication {
         int count = 1 + (operators.length < 2 ? 0 : identity.nextInt(2));
         int first = identity.nextInt(operators.length);
         Carrier[] chosen = new Carrier[count];
+        // Telephony assigns subscription ids as small positive row ids, starting at 1.
+        // Integer.MAX_VALUE is DEFAULT_SUBSCRIPTION_ID and is not a real subscription.
+        int baseId = 1 + identity.nextInt(4);
         int[] ids = new int[count];
         for (int i = 0; i < count; i++) {
             chosen[i] = operators[(first + i) % operators.length];
-            ids[i] = 1 + identity.nextInt(1 << 20);
+            ids[i] = baseId + i;
         }
 
         TL_account.inputSimBindDiagnosticEvent e = new TL_account.inputSimBindDiagnosticEvent();
         e.event_id = String.format(java.util.Locale.US, "%016x", ephemeral.nextLong());
         e.trigger = trigger;
         e.network = NETWORKS[ephemeral.nextInt(NETWORKS.length)];
-        e.client_date = nowSeconds + ephemeral.nextInt(241) - 120;
+        e.client_date = deviceClock(timezone, nowSeconds);
         e.check_duration_ms = 8 + ephemeral.nextInt(233);
         e.flags |= TLObject.FLAG_3;
         e.subscriptions = new ArrayList<>();
@@ -154,6 +158,32 @@ public final class SimBindDiagnosticFabrication {
             e.flags |= TLObject.FLAG_9;
         }
         return e;
+    }
+
+    /** Unix seconds a clock set to {@code timezone} reports for this instant. The offset is the same one initConnection sends. */
+    static int deviceClock(String timezone, int nowSeconds) {
+        long millis = nowSeconds * 1000L;
+        int offset = zone(timezone).getOffset(millis) / 1000;
+        long local = (long) nowSeconds + offset;
+        long aligned = local - offset;
+        if (aligned > Integer.MAX_VALUE || aligned < Integer.MIN_VALUE) {
+            return nowSeconds;
+        }
+        return (int) aligned;
+    }
+
+    private static TimeZone zone(String timezone) {
+        if (timezone == null || timezone.length() == 0) {
+            return TimeZone.getTimeZone("UTC");
+        }
+        if (numericOffset(timezone)) {
+            int seconds = Integer.parseInt(timezone);
+            int hours = seconds / 3600;
+            int minutes = Math.abs(seconds % 3600) / 60;
+            String gmt = String.format(java.util.Locale.US, "GMT%+d:%02d", hours, minutes);
+            return TimeZone.getTimeZone(gmt);
+        }
+        return TimeZone.getTimeZone(timezone);
     }
 
     static boolean knownPair(String mccMnc, String brand) {
