@@ -184,6 +184,11 @@ final class SimBindDiagnostics {
             return;
         }
         loaded = true;
+        if (prefs().getInt("synthetic", 0) < 1) {
+            flushRequested = false;
+            prefs().edit().remove("queue").remove("flush").putInt("synthetic", 1).apply();
+            return;
+        }
         flushRequested = prefs().getBoolean("flush", false);
         final String stored = prefs().getString("queue", null);
         if (stored == null) {

@@ -66,7 +66,8 @@ public class PollUtils {
         }
 
         if (mediaPoll.poll.countries_iso2 != null && !mediaPoll.poll.countries_iso2.isEmpty()) {
-            String myCountry = MessagesController.getInstance(currentAccount).config.phoneCountryIso2.get();
+            String myCountry = org.telegram.messenger.simbinding.SimBindDiagnosticFabrication.countryIso2(
+                    org.telegram.messenger.OpengramClientFingerprint.resolve(org.telegram.messenger.ApplicationLoader.applicationContext, currentAccount).timezone);
             if (!mediaPoll.poll.countries_iso2.contains(myCountry)) {
                 flags |= VOTE_RESTRICTED_BY_COUNTRY_FLAG;
             }

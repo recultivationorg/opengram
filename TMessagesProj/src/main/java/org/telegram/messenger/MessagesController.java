@@ -2609,12 +2609,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     break;
                 }
                 case "lite_device_class": {
-                    if (value.value instanceof TLRPC.TL_jsonNumber) {
-                        int performanceClass = (int) ((TLRPC.TL_jsonNumber) value.value).value;
-                        if (performanceClass > 0) {
-                            SharedConfig.overrideDevicePerformanceClass(performanceClass - 1);
-                        }
-                    }
                     break;
                 }
                 case "login_google_oauth_client_id": {

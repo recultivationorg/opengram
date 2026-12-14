@@ -59,7 +59,7 @@ public class AppGlobalConfig {
     public final ConfigDouble tonUsdRate = ConfigDouble.builder().name("ton_usd_rate").defaultValue(3).range(0, Double.MAX_VALUE).build(registry);
 
     public final ConfigString starsRatingLearnMoreUrl = ConfigString.builder().name("stars_rating_learnmore_url").defaultValue("https://telegram.org/blog/telegram-stars").build(registry);
-    public final ConfigBoolean needAgeVideoVerification = ConfigBoolean.builder().name("need_age_video_verification").build(registry);
+    public final ConfigBoolean needAgeVideoVerification = ConfigBoolean.builder().name("need_age_video_verification").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt starsStarGiftResaleCommissionPermille = ConfigInt.builder().name("stars_stargift_resale_commission_permille").defaultValue(800).range(0, 1000).build(registry);
     public final ConfigInt tonStarGiftResaleCommissionPermille = ConfigInt.builder().name("ton_stargift_resale_commission_permille").defaultValue(800).range(0, 1000).build(registry);
@@ -161,7 +161,7 @@ public class AppGlobalConfig {
     /** 0 is a real value here: no additional usernames. */
     public final ConfigInt botAdditionalUsernamesLimit = ConfigInt.builder().name("bot_additional_usernames_limit").defaultValue(2).range(0, Integer.MAX_VALUE).build(registry);
 
-    public final ConfigString phoneCountryIso2 = ConfigString.builder().name("phone_country_iso2").defaultValue("en").build(registry);
+    public final ConfigString phoneCountryIso2 = ConfigString.builder().name("phone_country_iso2").defaultValue("US").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     /** The size of the examples array, whose first item is always filled. */
     public final ConfigInt aicomposeToneExamplesNum = ConfigInt.builder().name("aicompose_tone_examples_num").defaultValue(3).range(1, 10).build(registry);
@@ -180,10 +180,10 @@ public class AppGlobalConfig {
     public final ConfigString richMessagePosting = ConfigString.builder().name("rich_message_posting").defaultValue("premium").build(registry);
 
     /** On-device speech recognition (dictation, live transcript, live captions, local transcription): "premium" | "enabled" | "disabled". */
-    public final ConfigString speechToText = ConfigString.builder().name("speech_to_text").defaultValue("enabled").build(registry);
+    public final ConfigString speechToText = ConfigString.builder().name("speech_to_text").defaultValue("enabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     /** The News main tab (in place of Contacts, and of the optional Calls tab): "premium" | "enabled" | "disabled". */
-    public final ConfigString newsFeed = ConfigString.builder().name("news_feed").defaultValue("premium").build(registry);
+    public final ConfigString newsFeed = ConfigString.builder().name("news_feed").defaultValue("disabled").ifAbsent(AbsentPolicy.RESET_TO_DEFAULT).build(registry);
 
     public final ConfigInt communityPeersLimit = ConfigInt.builder().name("community_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
     public final ConfigInt communityBotPeersLimit = ConfigInt.builder().name("community_bot_peers_limit").defaultValue(100).range(1, Integer.MAX_VALUE).build(registry);
@@ -417,7 +417,24 @@ public class AppGlobalConfig {
 
     /* * */
 
+    private static final String[] CLIENT_OWNED = {
+            "android_collect_device_stats",
+            "need_age_video_verification",
+            "news_feed",
+            "speech_to_text",
+            "phone_country_iso2"
+    };
+
     public boolean apply(SharedPreferences.Editor editor, TLRPC.TL_jsonObject object) {
+        for (int i = object.value.size() - 1; i >= 0; i--) {
+            String key = object.value.get(i).key;
+            for (String owned : CLIENT_OWNED) {
+                if (owned.equals(key)) {
+                    object.value.remove(i);
+                    break;
+                }
+            }
+        }
         return registry.apply(editor, object);
     }
 
