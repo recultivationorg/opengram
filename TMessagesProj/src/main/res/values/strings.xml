@@ -3350,7 +3350,7 @@
     <string name="MessageFilter">Content Filter</string>
     <string name="RemoteDeletionOptions">Anti-Recall</string>
     <string name="RemoteDeletion">Disable remote deletion</string>
-    <string name="RemoteDeletionInfo">While this is on, a deletion request from Telegram leaves the message on this device and marks it with a trash icon.</string>
+    <string name="RemoteDeletionInfo">While this is on, a deletion request from Telegram leaves the message on this device and marks it with a trash icon. Chats you were banned or kicked from stay on this device and remain readable, including stories that have not expired.</string>
     <string name="RemoteDeletionExport">Export deleted messages</string>
     <string name="RemoteDeletionExportInfo">Saves the messages kept after a remote deletion into a zip file. Each chat is a folder named by its id. Each message is a file named by its id: text is JSON, and media keeps its original extension.</string>
     <string name="RemoteDeletionExportEmpty">There are no kept messages to export.</string>

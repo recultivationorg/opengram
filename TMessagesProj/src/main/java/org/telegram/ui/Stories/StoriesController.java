@@ -26,6 +26,7 @@ import org.telegram.messenger.DownloadSpeedEstimator;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.OpengramContentFilter;
+import org.telegram.messenger.OpengramRemoteDeletion;
 import org.telegram.messenger.FileRefController;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
@@ -551,6 +552,9 @@ public class StoriesController {
                 allStoriesMap.remove(dialogId);
             }
         }
+        if (!fromCache && !isNext) {
+            restoreKeptChatStories(hidden);
+        }
         if (!fromCache) {
             storiesStorage.saveAllStories(storiesResponse.peer_stories, isNext, hidden, () -> {
 //                if (!hidden) {
@@ -565,6 +569,109 @@ public class StoriesController {
             });
         }
         sortUserStories();
+    }
+
+    private void restoreKeptChatStories(boolean hidden) {
+        boolean restored = false;
+        for (int i = 0; i < allStoriesMap.size(); i++) {
+            long dialogId = allStoriesMap.keyAt(i);
+            if (!OpengramRemoteDeletion.keepChatStories(currentAccount, dialogId)) {
+                continue;
+            }
+            if (restoreKeptChatStories(dialogId, allStoriesMap.valueAt(i), hidden)) {
+                restored = true;
+            }
+        }
+        if (restored) {
+            NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
+        }
+        storiesStorage.getAllStories(localStories -> {
+            if (localStories == null) {
+                return;
+            }
+            boolean loaded = false;
+            for (int i = 0; i < localStories.peer_stories.size(); i++) {
+                TL_stories.PeerStories stories = localStories.peer_stories.get(i);
+                long dialogId = DialogObject.getPeerDialogId(stories.peer);
+                if (!OpengramRemoteDeletion.keepChatStories(currentAccount, dialogId)) {
+                    continue;
+                }
+                if (restoreKeptChatStories(dialogId, stories, hidden)) {
+                    loaded = true;
+                }
+            }
+            if (loaded) {
+                sortUserStories();
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
+            }
+        });
+    }
+
+    private boolean restoreKeptChatStories(long dialogId, TL_stories.PeerStories stories, boolean hidden) {
+        if (stories == null || stories.stories == null) {
+            return false;
+        }
+        checkExpireStories(stories);
+        if (stories.stories.isEmpty()) {
+            return false;
+        }
+        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        if (chat == null || chat.stories_hidden != hidden) {
+            return false;
+        }
+        ArrayList<TL_stories.PeerStories> list = hidden ? hiddenListStories : dialogListStories;
+        for (int i = 0; i < list.size(); i++) {
+            if (DialogObject.getPeerDialogId(list.get(i).peer) == dialogId) {
+                return false;
+            }
+        }
+        putToAllStories(dialogId, stories);
+        if (hidden) {
+            addUserToHiddenList(stories);
+        } else {
+            dialogListStories.add(stories);
+        }
+        return true;
+    }
+
+    private void restoreKeptChatStoriesFromStorage(long dialogId) {
+        if (!OpengramRemoteDeletion.keepChatStories(currentAccount, dialogId)) {
+            return;
+        }
+        storiesStorage.getStories(dialogId, stories -> {
+            if (stories == null) {
+                return;
+            }
+            TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+            boolean hidden = chat != null && chat.stories_hidden;
+            if (restoreKeptChatStories(dialogId, stories, hidden)) {
+                sortUserStories();
+                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
+            }
+        });
+    }
+
+    public void retainLocalStories(long dialogId) {
+        if (!OpengramRemoteDeletion.keepChatStories(currentAccount, dialogId)) {
+            return;
+        }
+        TL_stories.PeerStories stories = allStoriesMap.get(dialogId);
+        if (stories == null) {
+            stories = getStoriesFromFullPeer(dialogId);
+        }
+        if (stories == null) {
+            restoreKeptChatStoriesFromStorage(dialogId);
+            return;
+        }
+        checkExpireStories(stories);
+        if (stories.stories.isEmpty()) {
+            return;
+        }
+        putToAllStories(dialogId, stories);
+        storiesStorage.putPeerStories(stories);
+        TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
+        restoreKeptChatStories(dialogId, stories, chat != null && chat.stories_hidden);
+        NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesUpdated);
     }
 
     private void addUserToHiddenList(TL_stories.PeerStories userStories) {
@@ -1173,6 +1280,7 @@ public class StoriesController {
         ConnectionsManager.getInstance(currentAccount).sendRequest(userStories, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
             allStoriesLoading.remove(user_id);
             if (response == null) {
+                restoreKeptChatStoriesFromStorage(user_id);
                 return;
             }
             TL_stories.TL_stories_peerStories stories_userStories = (TL_stories.TL_stories_peerStories) response;
@@ -1884,7 +1992,7 @@ public class StoriesController {
             }
         } else {
             TLRPC.Chat chat = MessagesController.getInstance(currentAccount).getChat(-dialogId);
-            if (ChatObject.isInChat(chat)) {
+            if (ChatObject.isInChat(chat) || OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                 storiesStorage.putPeerStories(stories);
             }
         }
@@ -4073,6 +4181,12 @@ public class StoriesController {
                 } else {
                     AndroidUtilities.runOnUIThread(() -> {
                         loading = false;
+                        if (OpengramRemoteDeletion.keepChatStories(currentAccount, dialogId) && (!cachedObjects.isEmpty() || !messageObjectsMap.isEmpty())) {
+                            done = true;
+                            error = false;
+                            fill(true);
+                            return;
+                        }
                         error = true;
 
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.storiesListUpdated, StoriesList.this, false);

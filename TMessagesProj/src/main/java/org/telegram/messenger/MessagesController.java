@@ -1990,7 +1990,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 TLRPC.Message message = pinnedDialogs.messages.get(a);
                 if (message.peer_id.channel_id != 0) {
                     TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                    if (chat != null && chat.left && (promoDialogId == 0 || promoDialogId != -chat.id)) {
+                    if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat) && (promoDialogId == 0 || promoDialogId != -chat.id)) {
                         continue;
                     }
                 } else if (message.peer_id.chat_id != 0) {
@@ -2047,7 +2047,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (DialogObject.isChannel(d)) {
                     TLRPC.Chat chat = chatsDict.get(-d.id);
                     if (chat != null) {
-                        if (chat.left && (promoDialogId == 0 || promoDialogId != d.id)) {
+                        if (chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat) && (promoDialogId == 0 || promoDialogId != d.id)) {
                             continue;
                         }
                     }
@@ -11136,7 +11136,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (message.peer_id.channel_id != 0) {
                     TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                    if (chat != null && chat.left) {
+                    if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                         continue;
                     }
                 } else if (message.peer_id.chat_id != 0) {
@@ -11178,7 +11178,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (DialogObject.isChannel(d)) {
                     TLRPC.Chat chat = chatsDict.get(-d.id);
-                    if (chat != null && chat.left) {
+                    if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                         continue;
                     }
                     if (OpengramContentFilter.applyChannelPts(OpengramContentFilter.isHiddenChannel(currentAccount, d.id))) {
@@ -11624,7 +11624,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 if (message.peer_id.channel_id != 0) {
                     TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                    if (chat != null && chat.left && (promoDialogId == 0 || promoDialogId != -chat.id)) {
+                    if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat) && (promoDialogId == 0 || promoDialogId != -chat.id)) {
                         continue;
                     }
                 } else if (message.peer_id.chat_id != 0) {
@@ -11744,7 +11744,7 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (!chat.megagroup) {
                             allowCheck = false;
                         }
-                        if (ChatObject.isNotInChat(chat) && (promoDialogId == 0 || promoDialogId != d.id)) {
+                        if (ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat) && (promoDialogId == 0 || promoDialogId != d.id)) {
                             continue;
                         }
                     }
@@ -11753,7 +11753,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 } else if (DialogObject.isChatDialog(d.id)) {
                     TLRPC.Chat chat = chatsDict.get(-d.id);
-                    if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                    if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat))) {
                         continue;
                     }
                 }
@@ -12337,12 +12337,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (promoDialogId == 0 || promoDialogId != message.dialog_id) {
                     if (message.peer_id != null && message.peer_id.channel_id != 0) {
                         TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                        if (chat != null && ChatObject.isNotInChat(chat)) {
+                        if (chat != null && ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                             continue;
                         }
                     } else if (message.peer_id != null && message.peer_id.chat_id != 0) {
                         TLRPC.Chat chat = chatsDict.get(message.peer_id.chat_id);
-                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat))) {
                             continue;
                         }
                     }
@@ -12368,12 +12368,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (promoDialogId == 0 || promoDialogId != d.id) {
                     if (DialogObject.isChannel(d)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
-                        if (chat != null && ChatObject.isNotInChat(chat)) {
+                        if (chat != null && ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                             continue;
                         }
                     } else if (DialogObject.isChatDialog(d.id)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
-                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat))) {
+                        if (chat != null && (chat.migrated_to != null || ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat))) {
                             continue;
                         }
                     }
@@ -15844,7 +15844,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     TLRPC.Message message = res.messages.get(a);
                     if (message.peer_id.channel_id != 0) {
                         TLRPC.Chat chat = chatsDict.get(message.peer_id.channel_id);
-                        if (chat != null && chat.left) {
+                        if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                             continue;
                         }
                     } else if (message.peer_id.chat_id != 0) {
@@ -15871,7 +15871,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     DialogObject.initDialog(d);
                     if (DialogObject.isChannel(d)) {
                         TLRPC.Chat chat = chatsDict.get(-d.id);
-                        if (chat != null && chat.left) {
+                        if (chat != null && chat.left && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                             continue;
                         }
                     } else if (DialogObject.isChatDialog(d.id)) {
@@ -18831,8 +18831,10 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (chat != null) {
                             if (dialog == null && chat instanceof TLRPC.TL_channel && !chat.left) {
                                 Utilities.stageQueue.postRunnable(() -> getChannelDifference(update.channel_id, 1, 0, null));
-                            } else if (ChatObject.isNotInChat(chat) && dialog != null && !isNewsOnlyDialog(dialog.id) && (promoDialog == null || promoDialog.id != dialog.id)) {
+                            } else if (ChatObject.isNotInChat(chat) && dialog != null && !isNewsOnlyDialog(dialog.id) && (promoDialog == null || promoDialog.id != dialog.id) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                                 deleteDialog(dialog.id, 0);
+                            } else if (OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
+                                getStoriesController().retainLocalStories(-chat.id);
                             }
                             if (chat instanceof TLRPC.TL_channelForbidden || chat.kicked) {
                                 ChatObject.Call call = getGroupCall(chat.id, false);
@@ -18870,8 +18872,10 @@ public class MessagesController extends BaseController implements NotificationCe
                                 }
                             }
                             TLRPC.Dialog dialog = dialogs_dict.get(-chat.id);
-                            if (dialog != null) {
+                            if (dialog != null && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                                 deleteDialog(dialog.id, 0);
+                            } else if (OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
+                                getStoriesController().retainLocalStories(-chat.id);
                             }
                         }
                         updateMask |= UPDATE_MASK_CHAT;
@@ -20752,7 +20756,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         if (dialog == null) {
             TLRPC.Chat chat = getChat(channelId);
-            if (channelId != 0 && chat == null || chat != null && (ChatObject.isNotInChat(chat) || chat.min)) {
+            if (channelId != 0 && chat == null || chat != null && (chat.min || ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat))) {
                 return false;
             }
             if (BuildVars.LOGS_ENABLED) {

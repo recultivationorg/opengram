@@ -25,6 +25,7 @@ package org.telegram.messenger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -445,6 +446,32 @@ public class OpengramRemoteDeletionTest {
         String last = new String(bodies.get(bodies.size() - 1), StandardCharsets.UTF_8);
         assertTrue(last.contains(OpengramRemoteDeletion.messageRecord(3L, 1)));
         assertTrue(last.contains(OpengramRemoteDeletion.messageRecord(3L, 2)));
+    }
+
+    @Test
+    public void keepDialogRetainsKickedAndBannedChatsOnlyWhenAntiRecallIsOn() {
+        TLRPC.TL_channel kicked = new TLRPC.TL_channel();
+        kicked.kicked = true;
+        kicked.left = true;
+        TLRPC.TL_channelForbidden forbidden = new TLRPC.TL_channelForbidden();
+        TLRPC.TL_chatForbidden forbiddenChat = new TLRPC.TL_chatForbidden();
+        TLRPC.TL_channel banned = new TLRPC.TL_channel();
+        banned.banned_rights = new TLRPC.TL_chatBannedRights();
+        banned.banned_rights.view_messages = true;
+        TLRPC.TL_channel left = new TLRPC.TL_channel();
+        left.left = true;
+        TLRPC.TL_channel member = new TLRPC.TL_channel();
+
+        assertFalse(OpengramRemoteDeletion.keepDialog(0, kicked));
+        hook.remoteDeletion = true;
+        assertTrue(OpengramRemoteDeletion.keepDialog(0, kicked));
+        assertTrue(OpengramRemoteDeletion.keepDialog(0, forbidden));
+        assertTrue(OpengramRemoteDeletion.keepDialog(0, forbiddenChat));
+        assertTrue(OpengramRemoteDeletion.keepDialog(0, banned));
+        assertFalse(OpengramRemoteDeletion.keepDialog(0, left));
+        assertFalse(OpengramRemoteDeletion.keepDialog(0, member));
+        assertFalse(OpengramRemoteDeletion.keepDialog(0, null));
+        assertFalse(OpengramRemoteDeletion.keepChatStories(0, 5));
     }
 
     @Test

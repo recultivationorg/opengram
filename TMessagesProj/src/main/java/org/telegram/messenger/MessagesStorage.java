@@ -19417,7 +19417,7 @@ public class MessagesStorage extends BaseController {
                     break;
                 } else {
                     TLRPC.Chat chat = getChat(-did);
-                    if (!ChatObject.isNotInChat(chat) && chat.migrated_to == null) {
+                    if ((!ChatObject.isNotInChat(chat) || OpengramRemoteDeletion.keepDialog(currentAccount, chat)) && chat.migrated_to == null) {
                         isEmpty = false;
                         break;
                     }
@@ -20048,7 +20048,7 @@ public class MessagesStorage extends BaseController {
                                     }
                                 }
 
-                                if (!(chat == null || chat.deactivated || ChatObject.isChannel(chat) && ChatObject.isNotInChat(chat))) {
+                                if (!(chat == null || chat.deactivated || ChatObject.isChannel(chat) && ChatObject.isNotInChat(chat) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat))) {
                                     long dialog_id = -chat.id;
                                     DialogsSearchAdapter.DialogSearchResult dialogSearchResult = dialogsResult.get(dialog_id);
                                     dialogSearchResult.name = AndroidUtilities.generateSearchName(chat.monoforum ? ForumUtilities.getMonoForumTitle(currentAccount, chat):chat.title, null, q);

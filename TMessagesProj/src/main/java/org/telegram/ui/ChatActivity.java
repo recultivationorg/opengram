@@ -184,6 +184,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OpengramContentFilter;
 import org.telegram.messenger.OpengramPreload;
+import org.telegram.messenger.OpengramRemoteDeletion;
 import org.telegram.messenger.OpengramSendDelay;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
@@ -2763,7 +2764,7 @@ public class ChatActivity extends BaseFragment implements
                 return false;
             }
             if (ChatObject.isChannel(currentChat)) {
-                if (ChatObject.isNotInChat(currentChat) && !ChatObject.isMonoForum(currentChat) && !isThreadChat() && !isInScheduleMode()) {
+                if (ChatObject.isNotInChat(currentChat) && !ChatObject.isMonoForum(currentChat) && !isThreadChat() && !isInScheduleMode() && !OpengramRemoteDeletion.keepDialog(currentAccount, currentChat)) {
                     waitingForGetDifference = true;
                     getMessagesController().startShortPoll(currentChat, classGuid, false, isGettingDifference -> {
                         waitingForGetDifference = isGettingDifference;
@@ -23938,6 +23939,14 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == NotificationCenter.chatInfoCantLoad) {
             long chatId = (Long) args[0];
             if (currentChat != null && currentChat.id == chatId) {
+                if (OpengramRemoteDeletion.keepDialog(currentAccount, currentChat)) {
+                    loading = false;
+                    showProgressView(false);
+                    if (chatAdapter != null) {
+                        chatAdapter.notifyDataSetChanged(false);
+                    }
+                    return;
+                }
                 int reason = (Integer) args[1];
                 if (getParentActivity() == null || closeChatDialog != null) {
                     return;
@@ -42597,7 +42606,7 @@ public class ChatActivity extends BaseFragment implements
                 if (did < 0) {
                     chat = getMessagesController().getChat(-did);
                 }
-                if (did == Long.MAX_VALUE || did != dialog_id && chat != null && !ChatObject.isPublic(chat) && (chat.left || chat.kicked)) {
+                if (did == Long.MAX_VALUE || did != dialog_id && chat != null && !ChatObject.isPublic(chat) && (chat.left || chat.kicked) && !OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
                     if (messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.reply_to != null && !TextUtils.isEmpty(messageObject.messageOwner.reply_to.quote_text) && messageObject.replyTextEllipsized && !messageObject.replyTextRevealed && !messageObject.shouldDrawWithoutBackground()) {
                         messageObject.replyTextRevealed = true;
                         updateMessageAnimated(messageObject, true);

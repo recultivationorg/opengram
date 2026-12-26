@@ -16,6 +16,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.OpengramGhostReads;
+import org.telegram.messenger.OpengramRemoteDeletion;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.Timer;
 import org.telegram.messenger.UserConfig;
@@ -288,6 +289,9 @@ public class StoriesStorage {
                             if (chat == null) {
                                 chat = MessagesStorage.getInstance(currentAccount).getChat(-dialogId);
                             }
+                            if (OpengramRemoteDeletion.keepDialog(currentAccount, chat)) {
+                                continue;
+                            }
                             if (chat == null || chat.stories_hidden == hidden && !dialogsToDelete.contains(dialogId)) {
                                 dialogsToDelete.add(dialogId);
                             }
@@ -296,7 +300,9 @@ public class StoriesStorage {
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d("StoriesStorage delete dialogs " + TextUtils.join(",", dialogsToDelete));
                     }
-                    database.executeFast(String.format(Locale.US, "DELETE FROM stories WHERE dialog_id IN(%s)", TextUtils.join(",", dialogsToDelete))).stepThis().dispose();
+                    if (!dialogsToDelete.isEmpty()) {
+                        database.executeFast(String.format(Locale.US, "DELETE FROM stories WHERE dialog_id IN(%s)", TextUtils.join(",", dialogsToDelete))).stepThis().dispose();
+                    }
                 } catch (Throwable e) {
                     storage.checkSQLException(e);
                 }

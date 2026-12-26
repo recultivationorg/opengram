@@ -27,6 +27,8 @@ import android.os.Looper;
 
 import androidx.collection.LongSparseArray;
 
+import org.telegram.tgnet.TLRPC;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -70,6 +72,26 @@ public final class OpengramRemoteDeletion {
 
     public static boolean keeps(int account) {
         return validAccount(account) && preferenceOn(account);
+    }
+
+    public static boolean keepDialog(int account, TLRPC.Chat chat) {
+        if (!keeps(account) || chat == null) {
+            return false;
+        }
+        if (chat instanceof TLRPC.TL_chatForbidden || chat instanceof TLRPC.TL_channelForbidden || chat instanceof TLRPC.TL_communityForbidden) {
+            return true;
+        }
+        if (chat.kicked) {
+            return true;
+        }
+        return chat.banned_rights != null && chat.banned_rights.view_messages;
+    }
+
+    public static boolean keepChatStories(int account, long dialogId) {
+        if (dialogId >= 0) {
+            return false;
+        }
+        return keepDialog(account, MessagesController.getInstance(account).getChat(-dialogId));
     }
 
     public static long deletionDialogId(long dialogId, long channelId) {
