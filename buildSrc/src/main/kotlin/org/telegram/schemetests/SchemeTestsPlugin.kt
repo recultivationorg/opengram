@@ -28,7 +28,6 @@ class SchemeTestsPlugin : Plugin<Project> {
             tgnetSources.from(
                 project.fileTree(tgnetDir.resolve("tl")) { include("**/*.java") },
                 tgnetDir.resolve("TLRPC.java"),
-                project.rootProject.file("TMessagesProj_AppStandalone/src/main/java/org/telegram/tgnet/TL_smsjobs.java"),
             )
             notLinkedReport.set(project.layout.projectDirectory.file("not_linked_classes.txt"))
         }
