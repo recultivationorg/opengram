@@ -109,7 +109,9 @@ import org.telegram.ui.web.BotWebViewContainer;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.RandomAccessFile;
 import java.io.StringReader;
+import java.util.Locale;
 import java.net.URLEncoder;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -10684,7 +10686,120 @@ public class MessageObject {
         return webDocument != null && webDocument.mime_type.startsWith("video/");
     }
 
+    public static boolean isM4aMime(String mime) {
+        if (mime == null) {
+            return false;
+        }
+        String value = mime.trim().toLowerCase(Locale.ROOT);
+        int separator = value.indexOf(';');
+        if (separator >= 0) {
+            value = value.substring(0, separator).trim();
+        }
+        return value.equals("audio/m4a")
+                || value.equals("audio/x-m4a")
+                || value.equals("audio/mp4")
+                || value.equals("audio/mp4a")
+                || value.equals("audio/mp4a-latm")
+                || value.equals("audio/aac")
+                || value.equals("audio/x-aac")
+                || value.equals("audio/x-mp4")
+                || value.equals("audio/3gpp")
+                || value.equals("audio/3gpp2");
+    }
+
+    public static boolean isM4aDocument(TLRPC.Document document) {
+        if (document == null) {
+            return false;
+        }
+        if (isM4aMime(document.mime_type)) {
+            return true;
+        }
+        return isM4aFileName(FileLoader.getDocumentFileName(document));
+    }
+
+    public static boolean isM4aFileName(String path) {
+        if (path == null) {
+            return false;
+        }
+        String name = path.trim().toLowerCase(Locale.ROOT);
+        int slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'));
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        int query = name.indexOf('?');
+        if (query >= 0) {
+            name = name.substring(0, query);
+        }
+        return name.endsWith(".m4a") || name.endsWith(".m4b") || name.endsWith(".m4p") || name.endsWith(".m4r")
+                || name.endsWith(".aac") || name.endsWith(".3gp") || name.endsWith(".3g2")
+                || name.contains(".m4a.") || name.contains(".m4b.");
+    }
+
+    /**
+     * True when the file is an ISO BMFF container (M4A, MP4, 3GP), including one that starts with a
+     * free, wide, skip, or uuid box, or an ID3 tag in front of ftyp. Audio playback must not open these.
+     */
+    public static boolean fileStartsWithIsoBmff(File file) {
+        if (file == null || !file.isFile()) {
+            return false;
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            long length = raf.length();
+            if (length < 8) {
+                return false;
+            }
+            long pos = 0;
+            byte[] header = new byte[10];
+            raf.readFully(header, 0, 3);
+            if (header[0] == 'I' && header[1] == 'D' && header[2] == '3') {
+                if (length < 10) {
+                    return true;
+                }
+                raf.seek(0);
+                raf.readFully(header);
+                int tagSize = ((header[6] & 0x7f) << 21) | ((header[7] & 0x7f) << 14) | ((header[8] & 0x7f) << 7) | (header[9] & 0x7f);
+                pos = 10L + tagSize;
+                if ((header[5] & 0x10) != 0) {
+                    pos += 10;
+                }
+            }
+            for (int box = 0; box < 16 && pos + 8 <= length && pos < 1024L * 1024L; box++) {
+                raf.seek(pos);
+                long size = Integer.toUnsignedLong(raf.readInt());
+                byte[] typeBytes = new byte[4];
+                raf.readFully(typeBytes);
+                String type = new String(typeBytes, java.nio.charset.StandardCharsets.US_ASCII);
+                long headerSize = 8;
+                if (size == 1) {
+                    if (pos + 16 > length) {
+                        return true;
+                    }
+                    size = raf.readLong();
+                    headerSize = 16;
+                } else if (size == 0) {
+                    size = length - pos;
+                }
+                if (size < headerSize || pos + size < pos) {
+                    return true;
+                }
+                if ("ftyp".equals(type) || "styp".equals(type) || "moov".equals(type) || "mdat".equals(type) || "moof".equals(type) || "sidx".equals(type)) {
+                    return true;
+                }
+                if (!"free".equals(type) && !"wide".equals(type) && !"skip".equals(type) && !"uuid".equals(type)) {
+                    return false;
+                }
+                pos += size;
+            }
+            return pos > length;
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     public static boolean isMusicDocument(TLRPC.Document document) {
+        if (SharedConfig.m4aRceFix && isM4aDocument(document)) {
+            return false;
+        }
         if (document != null) {
             for (int a = 0; a < document.attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = document.attributes.get(a);
@@ -12855,7 +12970,7 @@ public class MessageObject {
 
     public boolean probablyRingtone() {
         if (isVoiceOnce()) return false;
-        if (getDocument() != null && RingtoneDataStore.ringtoneSupportedMimeType.contains(getDocument().mime_type) && getDocument().size < MessagesController.getInstance(currentAccount).config.ringtoneSizeMax.get() * 2) {
+        if (getDocument() != null && RingtoneDataStore.isSupportedRingtoneMime(getDocument().mime_type) && getDocument().size < MessagesController.getInstance(currentAccount).config.ringtoneSizeMax.get() * 2) {
             for (int a = 0; a < getDocument().attributes.size(); a++) {
                 TLRPC.DocumentAttribute attribute = getDocument().attributes.get(a);
                 if (attribute instanceof TLRPC.TL_documentAttributeAudio) {

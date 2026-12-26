@@ -10,6 +10,7 @@ import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.ConnectionsManager;
@@ -39,6 +40,13 @@ public class RingtoneDataStore {
     private boolean loaded;
 
     public final static HashSet<String> ringtoneSupportedMimeType = new HashSet<>(Arrays.asList("audio/mpeg3", "audio/mpeg", "audio/ogg", "audio/m4a"));
+
+    public static boolean isSupportedRingtoneMime(String mimeType) {
+        if (mimeType == null || !ringtoneSupportedMimeType.contains(mimeType)) {
+            return false;
+        }
+        return !SharedConfig.m4aRceFix || !"audio/m4a".equals(mimeType);
+    }
 
     public RingtoneDataStore(int currentAccount) {
         this.currentAccount = currentAccount;

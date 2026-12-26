@@ -18,6 +18,8 @@ package org.telegram.messenger.audioinfo;
 import android.graphics.Bitmap;
 import android.media.MediaMetadataRetriever;
 
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.audioinfo.m4a.M4AInfo;
 import org.telegram.messenger.audioinfo.mp3.MP3Info;
 
@@ -148,6 +150,9 @@ public abstract class AudioInfo {
 
 	public static AudioInfo getAudioInfo(File file) {
         try {
+            if (SharedConfig.m4aRceFix && (MessageObject.isM4aFileName(file.getAbsolutePath()) || MessageObject.fileStartsWithIsoBmff(file))) {
+                return null;
+            }
             byte header[] = new byte[12];
             RandomAccessFile randomAccessFile = new RandomAccessFile(file, "r");
             randomAccessFile.readFully(header, 0, 8);

@@ -112,6 +112,7 @@ public class DebugSettingsActivity extends UniversalFragment {
     private static final int ID_ROUND_VIDEO_SETTINGS = 53;
     private static final int ID_AUDIO_RECORDER_SETTINGS = 54;
     private static final int ID_HEADER_SETTINGS = 55;
+    private static final int ID_M4A_RCE_FIX = 56;
 
     @Override
     public boolean onFragmentCreate() {
@@ -150,6 +151,10 @@ public class DebugSettingsActivity extends UniversalFragment {
 
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
+        items.add(UItem.asHeader("Security"));
+        items.add(UItem.asCheck(ID_M4A_RCE_FIX, "M4A RCE fix").setChecked(SharedConfig.m4aRceFix));
+        items.add(UItem.asShadow(null));
+
         items.add(UItem.asHeader("Contacts and chats"));
         items.add(UItem.asButton(ID_IMPORT_CONTACTS, getString(R.string.DebugMenuImportContacts)));
         items.add(UItem.asButton(ID_RELOAD_CONTACTS, getString(R.string.DebugMenuReloadContacts)));
@@ -463,6 +468,9 @@ public class DebugSettingsActivity extends UniversalFragment {
                 break;
             case ID_FORCE_FORUM_TABS:
                 SharedConfig.toggleForceForumTabs();
+                break;
+            case ID_M4A_RCE_FIX:
+                SharedConfig.toggleM4aRceFix();
                 break;
             case ID_PROFILE_NEW_DESIGN:
                 SharedConfig.toggleProfileNewDesign();

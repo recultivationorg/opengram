@@ -50,6 +50,7 @@ import org.telegram.messenger.ChatThemeController;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.tgnet.TLRPC;
@@ -249,7 +250,10 @@ public class PreviewView extends FrameLayout {
                     invalidateTextureViewHolder();
                 }
             });
-            audioPlayer.preparePlayer(Uri.fromFile(new File(entry.audioPath)), "other");
+            File storyAudio = new File(entry.audioPath);
+            if (!SharedConfig.m4aRceFix || (!MessageObject.isM4aFileName(entry.audioPath) && !MessageObject.fileStartsWithIsoBmff(storyAudio))) {
+                audioPlayer.preparePlayer(Uri.fromFile(storyAudio), "other", SharedConfig.m4aRceFix);
+            }
             checkVolumes();
 
             if (videoPlayer != null && getDuration() > 0) {

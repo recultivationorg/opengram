@@ -220,6 +220,7 @@ public class SharedConfig {
     public static byte[] pushAuthKey;
     public static byte[] pushAuthKeyId;
     public static boolean forceForumTabs;
+    public static boolean m4aRceFix;
     public static boolean fastWallpaperDisabled;
     public static boolean useNewBlur;
     /** The profile's redesign: its colours on the whole screen, the gifts as bubbles; read by each new profile screen. */
@@ -667,6 +668,7 @@ public class SharedConfig {
             useSystemEmoji = preferences.getBoolean("useSystemEmoji", false);
             useSystemBoldFont = preferences.getBoolean("useSystemBoldFont", false);
             forceForumTabs = preferences.getBoolean("forceForumTabs", false);
+            m4aRceFix = preferences.getBoolean("m4aRceFix", false);
             fastWallpaperDisabled = preferences.getBoolean("fastWallpaperDisabled", false);
             useNewBlur = preferences.getBoolean("useNewBlur", true);
             profileNewDesign = preferences.getBoolean("profileNewDesign", false);
@@ -1200,6 +1202,11 @@ public class SharedConfig {
         SharedPreferences.Editor editor = preferences.edit();
         editor.putBoolean("forceForumTabs", forceForumTabs);
         editor.apply();
+    }
+
+    public static void toggleM4aRceFix() {
+        m4aRceFix = !m4aRceFix;
+        MessagesController.getGlobalMainSettings().edit().putBoolean("m4aRceFix", m4aRceFix).apply();
     }
 
     public static void toggleUseNewBlur() {

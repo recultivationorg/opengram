@@ -36,6 +36,7 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.audioinfo.AudioInfo;
@@ -748,6 +749,9 @@ public class ChatAttachAlertAudioLayout extends ChatAttachAlert.AttachAlertLayou
                     audioEntry.genre = cursor.getString(5);
 
                     final File file = new File(audioEntry.path);
+                    if (SharedConfig.m4aRceFix && MessageObject.isM4aFileName(audioEntry.path)) {
+                        continue;
+                    }
 
                     final TLRPC.TL_message message = new TLRPC.TL_message();
                     message.out = true;

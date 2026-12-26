@@ -3704,6 +3704,20 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         }
     }
 
+    private static boolean audioBytesAreIsoBmff(MessageObject messageObject, File localFile) {
+        if (messageObject == null) {
+            return false;
+        }
+        if (MessageObject.isM4aDocument(messageObject.getDocument()) || MessageObject.isM4aFileName(messageObject.messageOwner.attachPath)) {
+            return true;
+        }
+        String displayedName = FileLoader.getDocumentFileName(messageObject.getDocument());
+        if (displayedName != null && displayedName.trim().toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) {
+            return true;
+        }
+        return localFile != null && MessageObject.fileStartsWithIsoBmff(localFile);
+    }
+
     public boolean playMessage(final MessageObject messageObject) {
         return playMessage(messageObject, false);
     }
@@ -3906,6 +3920,10 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             }
         } else {
             closeRoundPip();
+            if (SharedConfig.m4aRceFix && audioBytesAreIsoBmff(messageObject, exists ? cacheFile : null)) {
+                cleanupPlayer(true, true);
+                return false;
+            }
             try {
                 audioPlayer = new VideoPlayer();
                 int tag = ++playerNum;
@@ -3966,7 +3984,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     if (!messageObject.mediaExists && cacheFile != file) {
                         AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(messageObject.currentAccount).postNotificationName(NotificationCenter.fileLoaded, FileLoader.getAttachFileName(messageObject.getDocument()), cacheFile));
                     }
-                    audioPlayer.preparePlayer(Uri.fromFile(cacheFile), "other");
+                    audioPlayer.preparePlayer(Uri.fromFile(cacheFile), "other", SharedConfig.m4aRceFix);
                     isStreamingCurrentAudio = false;
                 } else {
                     int reference = FileLoader.getInstance(messageObject.currentAccount).getFileReference(messageObject);
@@ -3981,7 +3999,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                             "&name=" + URLEncoder.encode(FileLoader.getDocumentFileName(document), "UTF-8") +
                             "&reference=" + Utilities.bytesToHex(document.file_reference != null ? document.file_reference : new byte[0]);
                     Uri uri = Uri.parse("tg://" + messageObject.getFileName() + params);
-                    audioPlayer.preparePlayer(uri, "other");
+                    audioPlayer.preparePlayer(uri, "other", SharedConfig.m4aRceFix);
                     isStreamingCurrentAudio = true;
                 }
                 if (messageObject.isVoice()) {
