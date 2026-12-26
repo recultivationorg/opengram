@@ -35,6 +35,10 @@ public final class OpengramSendDelay {
     public static final int MIN_DELAY_MS = 5000;
     public static final int MAX_DELAY_MS = 15000;
     public static final int QUEUE_CAP = 32;
+    public static final int HOLD_PASS = 0;
+    public static final int HOLD_QUEUED = 1;
+    public static final int HOLD_REFUSED = 2;
+    public static final int FORWARD_REFUSED = 23;
 
     public interface DelaySource {
         int nextDelayMs();
@@ -76,28 +80,26 @@ public final class OpengramSendDelay {
             return Boolean.TRUE.equals(releasing.get());
         }
 
-        public boolean intercept(int account, long dialogId, int scheduleDate, boolean retry, Dispatch dispatch) {
+        public int intercept(int account, long dialogId, int scheduleDate, boolean retry, Dispatch dispatch) {
             if (isReleasing()) {
-                return false;
+                return HOLD_PASS;
             }
             if (scheduleDate != 0 || retry) {
-                return false;
+                return HOLD_PASS;
             }
             if (!policy.enabled(account) || !policy.accountActive(account)) {
-                return false;
+                return HOLD_PASS;
             }
             int delayMs;
             try {
                 delayMs = delays.nextDelayMs();
             } catch (Throwable ignored) {
-                markComposer(account, dialogId);
-                clearQuietly(dispatch);
-                return true;
+                refuse(account, dialogId, dispatch);
+                return HOLD_REFUSED;
             }
             if (delayMs < MIN_DELAY_MS || delayMs > MAX_DELAY_MS) {
-                markComposer(account, dialogId);
-                clearQuietly(dispatch);
-                return true;
+                refuse(account, dialogId, dispatch);
+                return HOLD_REFUSED;
             }
             synchronized (lock) {
                 AccountQueue queue = accounts.get(account);
@@ -106,9 +108,8 @@ public final class OpengramSendDelay {
                     accounts.put(account, queue);
                 }
                 if (queue.entries.size() >= QUEUE_CAP) {
-                    queue.composerDialogs.put(dialogId, Boolean.TRUE);
-                    clearQuietly(dispatch);
-                    return true;
+                    refuse(account, dialogId, dispatch);
+                    return HOLD_REFUSED;
                 }
                 Entry entry = new Entry();
                 entry.account = account;
@@ -121,7 +122,17 @@ public final class OpengramSendDelay {
                 queue.composerDialogs.put(dialogId, Boolean.TRUE);
                 final Entry scheduled = entry;
                 entry.token = scheduler.schedule(() -> onTimer(scheduled), delayMs);
-                return true;
+                return HOLD_QUEUED;
+            }
+        }
+
+        private void refuse(int account, long dialogId, Dispatch dispatch) {
+            clearQuietly(dispatch);
+            synchronized (lock) {
+                AccountQueue queue = accounts.get(account);
+                if (queue != null && !hasDialog(queue, dialogId)) {
+                    queue.composerDialogs.remove(dialogId);
+                }
             }
         }
 
@@ -146,6 +157,56 @@ public final class OpengramSendDelay {
             }
         }
 
+        public void cancelDialog(int account, long dialogId) {
+            ArrayList<Entry> dropped = new ArrayList<>();
+            synchronized (lock) {
+                AccountQueue queue = accounts.get(account);
+                if (queue == null) {
+                    return;
+                }
+                for (int i = queue.entries.size() - 1; i >= 0; i--) {
+                    Entry entry = queue.entries.get(i);
+                    if (entry.dialogId == dialogId) {
+                        queue.entries.remove(i);
+                        dropped.add(entry);
+                    }
+                }
+                queue.composerDialogs.remove(dialogId);
+                queue.deferredReads.remove(dialogId);
+            }
+            for (int i = 0; i < dropped.size(); i++) {
+                Entry entry = dropped.get(i);
+                cancel(entry);
+                clearQuietly(entry.dispatch);
+                entry.dispatch = null;
+                entry.done = true;
+            }
+        }
+
+        public boolean hasPending(int account, long dialogId) {
+            synchronized (lock) {
+                AccountQueue queue = accounts.get(account);
+                if (queue == null) {
+                    return false;
+                }
+                return queue.composerDialogs.containsKey(dialogId) || hasDialog(queue, dialogId);
+            }
+        }
+
+        public void deferDialogRead(int account, long dialogId, int maxId, long topicId) {
+            synchronized (lock) {
+                AccountQueue queue = accounts.get(account);
+                if (queue == null) {
+                    queue = new AccountQueue();
+                    accounts.put(account, queue);
+                }
+                DeferredRead read = new DeferredRead();
+                read.maxId = maxId;
+                read.topicId = topicId;
+                queue.deferredReads.put(dialogId, read);
+            }
+        }
+
         public void discard(int account) {
             ArrayList<Entry> dropped = new ArrayList<>();
             synchronized (lock) {
@@ -157,6 +218,7 @@ public final class OpengramSendDelay {
                 dropped.addAll(queue.entries);
                 queue.entries.clear();
                 queue.composerDialogs.clear();
+                queue.deferredReads.clear();
                 accounts.remove(account);
             }
             for (int i = 0; i < dropped.size(); i++) {
@@ -288,6 +350,7 @@ public final class OpengramSendDelay {
                 }
                 if (send) {
                     composerReleased(entry.account, entry.dialogId);
+                    flushDeferredRead(entry.account, entry.dialogId);
                 }
             }
         }
@@ -305,6 +368,35 @@ public final class OpengramSendDelay {
                 scheduler.cancel(entry.token);
                 entry.token = null;
             }
+        }
+
+        private void flushDeferredRead(int account, long dialogId) {
+            DeferredRead read;
+            synchronized (lock) {
+                AccountQueue queue = accounts.get(account);
+                if (queue == null || hasDialog(queue, dialogId)) {
+                    return;
+                }
+                read = queue.deferredReads.remove(dialogId);
+            }
+            if (read == null) {
+                return;
+            }
+            try {
+                if (read.topicId == 0) {
+                    MessagesController.getInstance(account).markDialogAsRead(dialogId, read.maxId, read.maxId, 0, false, read.topicId, 0, true, 0);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+
+        private static boolean hasDialog(AccountQueue queue, long dialogId) {
+            for (int i = 0; i < queue.entries.size(); i++) {
+                if (queue.entries.get(i).dialogId == dialogId) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static Entry headForDialog(AccountQueue queue, long dialogId) {
@@ -330,7 +422,13 @@ public final class OpengramSendDelay {
         private static final class AccountQueue {
             final ArrayList<Entry> entries = new ArrayList<>();
             final HashMap<Long, Boolean> composerDialogs = new HashMap<>();
+            final HashMap<Long, DeferredRead> deferredReads = new HashMap<>();
             int generation = 1;
+        }
+
+        private static final class DeferredRead {
+            int maxId;
+            long topicId;
         }
 
         private static final class Entry {
@@ -364,8 +462,16 @@ public final class OpengramSendDelay {
         }
     }
 
-    public static boolean intercept(int account, long dialogId, int scheduleDate, boolean retry, Dispatch dispatch) {
+    public static int intercept(int account, long dialogId, int scheduleDate, boolean retry, Dispatch dispatch) {
         return PRODUCTION.intercept(account, dialogId, scheduleDate, retry, dispatch);
+    }
+
+    public static boolean queued(int hold) {
+        return hold == HOLD_QUEUED;
+    }
+
+    public static boolean refused(int hold) {
+        return hold == HOLD_REFUSED;
     }
 
     public static void releaseNow(int account) {
@@ -379,6 +485,18 @@ public final class OpengramSendDelay {
 
     public static boolean keepComposer(int account, long dialogId) {
         return PRODUCTION.keepComposer(account, dialogId);
+    }
+
+    public static boolean hasPending(int account, long dialogId) {
+        return PRODUCTION.hasPending(account, dialogId);
+    }
+
+    public static void cancelDialog(int account, long dialogId) {
+        PRODUCTION.cancelDialog(account, dialogId);
+    }
+
+    public static void deferDialogRead(int account, long dialogId, int maxId, long topicId) {
+        PRODUCTION.deferDialogRead(account, dialogId, maxId, topicId);
     }
 
     public static void armComposer(int account, long dialogId, int scheduleDate) {

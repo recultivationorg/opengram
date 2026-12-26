@@ -31423,6 +31423,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void saveDraft() {
+        if (OpengramSendDelay.hasPending(currentAccount, dialog_id)) {
+            return;
+        }
         if (chatActivityEnterView != null && chatActivityEnterView.isRichDraftActive()) {
             return;
         }

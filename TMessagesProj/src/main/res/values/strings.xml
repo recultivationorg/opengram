@@ -3331,6 +3331,7 @@
     <string name="MetadataReduction">Metadata Reduction</string>
     <string name="DelaySendingMessages">Delay sending messages</string>
     <string name="DelaySendingMessagesInfo">This delays sending a message locally by a random 5 to 15 seconds, to reduce timing attacks on Telegram\'s side.</string>
+    <string name="DelaySendingRefused">The message was not sent.</string>
     <string name="ForceEndToEndForNewChats">Use for new chats</string>
     <string name="ForceEndToEndEncryptionInfo">This option protects from interception by Telegram by opening new chats as secret chats.</string>
     <string name="ForceEndToEndForAllChats">Use for all chats</string>

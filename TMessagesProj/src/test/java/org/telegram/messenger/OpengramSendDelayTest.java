@@ -63,7 +63,7 @@ public class OpengramSendDelayTest {
     public void disabledSwitchDoesNotQueue() {
         policy.enabled = false;
         RecordingDispatch dispatch = new RecordingDispatch();
-        assertFalse(engine.intercept(0, 10L, 0, false, dispatch));
+        assertEquals(OpengramSendDelay.HOLD_PASS, engine.intercept(0, 10L, 0, false, dispatch));
         assertEquals(0, engine.queuedCount(0));
         assertEquals(0, dispatch.sends);
         assertEquals(0, scheduler.tasks.size());
@@ -73,8 +73,8 @@ public class OpengramSendDelayTest {
     public void logoutClearsTheQueueWithoutSending() {
         RecordingDispatch first = new RecordingDispatch();
         RecordingDispatch second = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, first));
-        assertTrue(engine.intercept(0, 11L, 0, false, second));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, first));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 11L, 0, false, second));
         engine.discard(0);
         assertEquals(0, engine.queuedCount(0));
         assertEquals(0, first.sends);
@@ -86,7 +86,7 @@ public class OpengramSendDelayTest {
     @Test
     public void timerAfterLogoutDoesNotSend() {
         RecordingDispatch dispatch = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, dispatch));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, dispatch));
         Runnable timer = scheduler.tasks.get(0).runnable;
         engine.discard(0);
         timer.run();
@@ -97,7 +97,7 @@ public class OpengramSendDelayTest {
     @Test
     public void outboundGuardAtReleaseDropsTheSend() {
         RecordingDispatch dispatch = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, dispatch));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, dispatch));
         policy.blocked = true;
         scheduler.fireAll();
         assertEquals(0, dispatch.sends);
@@ -108,10 +108,10 @@ public class OpengramSendDelayTest {
     @Test
     public void fullQueueRefusesTheNewSend() {
         for (int i = 0; i < OpengramSendDelay.QUEUE_CAP; i++) {
-            assertTrue(engine.intercept(0, 10L, 0, false, new RecordingDispatch()));
+            assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, new RecordingDispatch()));
         }
         RecordingDispatch extra = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, extra));
+        assertEquals(OpengramSendDelay.HOLD_REFUSED, engine.intercept(0, 10L, 0, false, extra));
         assertEquals(OpengramSendDelay.QUEUE_CAP, engine.queuedCount(0));
         assertEquals(0, extra.sends);
         assertTrue(extra.cleared);
@@ -121,7 +121,7 @@ public class OpengramSendDelayTest {
     public void invalidDelayDoesNotSend() {
         delays.next = 100;
         RecordingDispatch dispatch = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, dispatch));
+        assertEquals(OpengramSendDelay.HOLD_REFUSED, engine.intercept(0, 10L, 0, false, dispatch));
         assertEquals(0, engine.queuedCount(0));
         assertEquals(0, dispatch.sends);
         assertTrue(dispatch.cleared);
@@ -131,8 +131,8 @@ public class OpengramSendDelayTest {
     public void turningTheSwitchOffReleasesHeldMessagesInOrder() {
         RecordingDispatch first = new RecordingDispatch();
         RecordingDispatch second = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, first));
-        assertTrue(engine.intercept(0, 10L, 0, false, second));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, first));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, second));
         policy.enabled = false;
         engine.releaseNow(0);
         assertEquals(1, first.sends);
@@ -146,10 +146,10 @@ public class OpengramSendDelayTest {
     public void laterMessageWaitsForTheEarlierOneInTheSameDialog() {
         delays.next = 15000;
         RecordingDispatch first = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, first));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, first));
         delays.next = 5000;
         RecordingDispatch second = new RecordingDispatch();
-        assertTrue(engine.intercept(0, 10L, 0, false, second));
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, second));
         scheduler.advance(5000);
         scheduler.fireDue();
         assertEquals(0, first.sends);
@@ -158,6 +158,18 @@ public class OpengramSendDelayTest {
         scheduler.fireDue();
         assertEquals(1, first.sends);
         assertEquals(1, second.sends);
+    }
+
+    @Test
+    public void cancelDialogDropsTheHeldSendWithoutSending() {
+        RecordingDispatch dispatch = new RecordingDispatch();
+        assertEquals(OpengramSendDelay.HOLD_QUEUED, engine.intercept(0, 10L, 0, false, dispatch));
+        engine.cancelDialog(0, 10L);
+        scheduler.fireAll();
+        assertEquals(0, dispatch.sends);
+        assertTrue(dispatch.cleared);
+        assertEquals(0, engine.queuedCount(0));
+        assertFalse(engine.hasPending(0, 10L));
     }
 
     private static final class RecordingDispatch implements OpengramSendDelay.Dispatch {

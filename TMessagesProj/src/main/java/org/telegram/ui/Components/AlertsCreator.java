@@ -96,6 +96,7 @@ import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.OneUIUtilities;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SecretChatHelper;
+import org.telegram.messenger.OpengramSendDelay;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
@@ -6826,6 +6827,8 @@ public class AlertsCreator {
             builder.setMessage(getString(R.string.ErrorSendRestrictedTodoAll));
         } else if (result == 22) {
             builder.setMessage(getString(R.string.ErrorSendRestrictedTodo));
+        } else if (result == OpengramSendDelay.FORWARD_REFUSED) {
+            builder.setMessage(LocaleController.getString(R.string.DelaySendingRefused));
         }
 
         builder.setPositiveButton(LocaleController.getString(R.string.OK), null);

@@ -2097,7 +2097,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return 0;
         }
         final ArrayList<MessageObject> heldMessages = new ArrayList<>(messages);
-        if (OpengramSendDelay.intercept(currentAccount, peer, scheduleDate, false, new OpengramSendDelay.Dispatch() {
+        int hold = OpengramSendDelay.intercept(currentAccount, peer, scheduleDate, false, new OpengramSendDelay.Dispatch() {
             @Override
             public void send() {
                 sendMessage(heldMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
@@ -2108,8 +2108,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             public void clear() {
                 OpengramSendDelay.clearMessages(heldMessages);
             }
-        })) {
+        });
+        if (OpengramSendDelay.queued(hold)) {
             return 0;
+        }
+        if (OpengramSendDelay.refused(hold)) {
+            return OpengramSendDelay.FORWARD_REFUSED;
         }
         int sendResult = 0;
         long myId = getUserConfig().getClientUserId();
@@ -4346,7 +4350,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         });
     }
 
+    public boolean wasOpengramSendRefused() {
+        return opengramSendRefused;
+    }
+
+    private boolean opengramSendRefused;
+
     public void sendMessage(SendMessageParams sendMessageParams) {
+        opengramSendRefused = false;
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
         String message = sendMessageParams.message;
@@ -4411,7 +4422,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
         final long delayPeer = peer;
-        if (OpengramSendDelay.intercept(currentAccount, delayPeer, scheduleDate, retryMessageObject != null, new OpengramSendDelay.Dispatch() {
+        int hold = OpengramSendDelay.intercept(currentAccount, delayPeer, scheduleDate, retryMessageObject != null, new OpengramSendDelay.Dispatch() {
             @Override
             public void send() {
                 sendMessage(sendMessageParams);
@@ -4422,7 +4433,12 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             public void clear() {
                 OpengramSendDelay.clearParams(sendMessageParams);
             }
-        })) {
+        });
+        if (OpengramSendDelay.queued(hold)) {
+            return;
+        }
+        if (OpengramSendDelay.refused(hold)) {
+            opengramSendRefused = true;
             return;
         }
         if (richMessage != null && DialogObject.isEncryptedDialog(peer)) {

@@ -101,6 +101,11 @@ public class WearReplyReceiver extends BroadcastReceiver {
             accountInstance.getMessagesStorage().markVoiceMessageContentAsRead(dialog_id, ids);
         }
 
+        if (OpengramSendDelay.hasPending(accountInstance.getCurrentAccount(), dialog_id)) {
+            OpengramSendDelay.deferDialogRead(accountInstance.getCurrentAccount(), dialog_id, max_id, topicId);
+            return;
+        }
+
         //TODO handle topics
         if (topicId == 0) {
             accountInstance.getMessagesController().markDialogAsRead(dialog_id, max_id, max_id, 0, false, topicId, 0, true, 0);

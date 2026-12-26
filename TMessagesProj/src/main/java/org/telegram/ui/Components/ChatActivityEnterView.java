@@ -8588,6 +8588,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         delegate.onTextChanged(charSequence, before > count + 1 || (count - before) > 2, false);
                     }
                 }
+                cancelDelayedSendIfComposerChanged();
                 if (innerTextChange != 2 && (count - before) > 1) {
                     processChange = true;
                 }
@@ -11736,6 +11737,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public boolean sendMessage() {
+        if (OpengramSendDelay.hasPending(currentAccount, dialog_id)) {
+            return true;
+        }
         if (dictation != null && dictation.isBusy()) {
             return false; // [DICTATION] Enhance / style in progress: never send the old text
         }
@@ -11768,6 +11772,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
+        if (scheduleDate == 0 && OpengramSendDelay.hasPending(currentAccount, dialog_id)) {
+            return true;
+        }
         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
 
         final Runnable send = () -> {
@@ -12384,7 +12391,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                     setWebPage(null, true);
                     parentFragment.fallbackFieldPanel();
                 }
-                SendMessagesHelper.getInstance(currentAccount).sendMessage(params);
+                SendMessagesHelper helper = SendMessagesHelper.getInstance(currentAccount);
+                helper.sendMessage(params);
+                if (helper.wasOpengramSendRefused()) {
+                    return false;
+                }
                 start = end + 1;
             } while (end != text.length());
             return true;
@@ -15160,6 +15171,17 @@ public class ChatActivityEnterView extends FrameLayout implements
     public void rememberDelayedComposer() {
         if (messageEditText != null) {
             delayedComposerSnapshot = messageEditText.getText() == null ? "" : messageEditText.getText().toString();
+        }
+    }
+
+    private void cancelDelayedSendIfComposerChanged() {
+        if (!OpengramSendDelay.hasPending(currentAccount, dialog_id) || delayedComposerSnapshot == null) {
+            return;
+        }
+        String current = messageEditText == null || messageEditText.getText() == null ? "" : messageEditText.getText().toString();
+        if (!delayedComposerSnapshot.equals(current)) {
+            OpengramSendDelay.cancelDialog(currentAccount, dialog_id);
+            delayedComposerSnapshot = null;
         }
     }
 
