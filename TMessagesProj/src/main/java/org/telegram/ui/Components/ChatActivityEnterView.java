@@ -142,6 +142,7 @@ import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.NotificationsController;
+import org.telegram.messenger.OpengramSendDelay;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
@@ -11889,8 +11890,12 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             if (processSendingText(message, notify, scheduleDate, scheduleRepeatPeriod, payStars)) {
+                final boolean keepComposer = scheduleDate == 0 && UserConfig.getInstance(currentAccount).delaySending;
+                if (keepComposer) {
+                    rememberDelayedComposer();
+                }
                 if (delegate.hasForwardingMessages() || (scheduleDate != 0 && !isInScheduleMode()) || isInScheduleMode()) {
-                    if (messageEditText != null) {
+                    if (messageEditText != null && !keepComposer) {
                         messageEditText.setText("");
                     }
                     if (delegate != null) {
@@ -11901,7 +11906,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                     AndroidUtilities.runOnUIThread(moveToSendStateRunnable = () -> {
                         moveToSendStateRunnable = null;
                         hideTopView(true);
-                        if (messageEditText != null) {
+                        if (messageEditText != null && !(scheduleDate == 0 && UserConfig.getInstance(currentAccount).delaySending)) {
                             messageEditText.setText("");
                         }
                         if (delegate != null) {
@@ -15150,6 +15155,29 @@ public class ChatActivityEnterView extends FrameLayout implements
         }
     }
 
+    private String delayedComposerSnapshot;
+
+    public void rememberDelayedComposer() {
+        if (messageEditText != null) {
+            delayedComposerSnapshot = messageEditText.getText() == null ? "" : messageEditText.getText().toString();
+        }
+    }
+
+    public void clearDelayedComposerIfUnchanged() {
+        if (messageEditText == null) {
+            delayedComposerSnapshot = null;
+            return;
+        }
+        String current = messageEditText.getText() == null ? "" : messageEditText.getText().toString();
+        if (delayedComposerSnapshot != null && delayedComposerSnapshot.equals(current)) {
+            boolean previous = ignoreTextChange;
+            ignoreTextChange = true;
+            messageEditText.setText("");
+            ignoreTextChange = previous;
+        }
+        delayedComposerSnapshot = null;
+    }
+
     public void setFieldText(CharSequence text) {
         setFieldText(text, true, false);
     }
@@ -15160,6 +15188,10 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     public void setFieldText(CharSequence text, boolean ignoreChange, boolean fromDraft) {
         if (messageEditText == null) {
+            return;
+        }
+        if (TextUtils.isEmpty(text) && OpengramSendDelay.keepComposer(currentAccount, dialog_id)) {
+            delayedComposerSnapshot = messageEditText.getText() == null ? "" : messageEditText.getText().toString();
             return;
         }
         ignoreTextChange = ignoreChange;

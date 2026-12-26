@@ -1925,6 +1925,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (document == null) {
             return;
         }
+        OpengramSendDelay.armComposer(currentAccount, peer, scheduleDate);
         if (DialogObject.isEncryptedDialog(peer)) {
             int encryptedId = DialogObject.getEncryptedChatId(peer);
             TLRPC.EncryptedChat encryptedChat = getMessagesController().getEncryptedChat(encryptedId);
@@ -2093,6 +2094,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return 0;
         }
         if (OpengramOutboundGuard.reject(currentAccount, peer)) {
+            return 0;
+        }
+        final ArrayList<MessageObject> heldMessages = new ArrayList<>(messages);
+        if (OpengramSendDelay.intercept(currentAccount, peer, scheduleDate, false, new OpengramSendDelay.Dispatch() {
+            @Override
+            public void send() {
+                sendMessage(heldMessages, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams);
+                OpengramSendDelay.onReleased(currentAccount, peer);
+            }
+
+            @Override
+            public void clear() {
+                OpengramSendDelay.clearMessages(heldMessages);
+            }
+        })) {
             return 0;
         }
         int sendResult = 0;
@@ -4392,6 +4408,21 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             return;
         }
         if (OpengramOutboundGuard.reject(currentAccount, peer)) {
+            return;
+        }
+        final long delayPeer = peer;
+        if (OpengramSendDelay.intercept(currentAccount, delayPeer, scheduleDate, retryMessageObject != null, new OpengramSendDelay.Dispatch() {
+            @Override
+            public void send() {
+                sendMessage(sendMessageParams);
+                OpengramSendDelay.onReleased(currentAccount, delayPeer);
+            }
+
+            @Override
+            public void clear() {
+                OpengramSendDelay.clearParams(sendMessageParams);
+            }
+        })) {
             return;
         }
         if (richMessage != null && DialogObject.isEncryptedDialog(peer)) {
@@ -9684,6 +9715,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (blocks == null || blocks.isEmpty()) {
             return;
         }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
+        }
         TL_iv.RichMessage rich = new TL_iv.RichMessage();
         rich.rtl = rtl;
         for (TL_iv.PageBlock block : blocks) {
@@ -9889,6 +9923,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     @UiThread
     public static void prepareSendingAudioDocuments(AccountInstance accountInstance, ArrayList<MessageObject> messageObjects, CharSequence caption, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, boolean notify, int scheduleDate, int scheduledRepeatPeriod, MessageObject editingMessageObject, SendMessageChatArguments sendMessageChatArguments, long effectId, boolean invertMedia, long payStars, PollSendParams pollSendParams, ArrayList<Integer> pollSendIndexes, boolean forcedPollDoNotSendFinal, Runnable afterCommandsDone) {
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
+        }
         new Thread(() -> {
             final long forcedPollGroupId = pollSendParams != null ? pollSendParams.groupId : 0;
             final boolean forceDisableCheckSentMedia = pollSendParams != null;
@@ -10044,6 +10081,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (accountInstance != null && OpengramOutboundGuard.reject(accountInstance.getCurrentAccount(), dialogId)) {
             return;
         }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
+        }
         Utilities.globalQueue.postRunnable(() -> {
             int error = 0;
             long[] groupId = new long[1];
@@ -10175,6 +10215,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (accountInstance != null && OpengramOutboundGuard.reject(accountInstance.getCurrentAccount(), dialogId)) {
             return;
+        }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
         }
         if (result.send_message instanceof TLRPC.TL_botInlineMessageMediaAuto) {
             new Thread(() -> {
@@ -10657,6 +10700,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (accountInstance != null && OpengramOutboundGuard.reject(accountInstance.getCurrentAccount(), dialogId)) {
             return;
         }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
+        }
         accountInstance.getMessagesStorage().getStorageQueue().postRunnable(() -> Utilities.stageQueue.postRunnable(() -> AndroidUtilities.runOnUIThread(() -> {
             CharSequence textFinal = getTrimmedString(text);
             final int limit = accountInstance.getMessagesController().getMaxMessageLength();
@@ -10817,6 +10863,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
         if (accountInstance != null && OpengramOutboundGuard.reject(accountInstance.getCurrentAccount(), dialogId)) {
             return;
+        }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
         }
         for (int a = 0, N = media.size(); a < N; a++) {
             if (media.get(a).ttl > 0) {
@@ -11706,6 +11755,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
     @UiThread
     public static void prepareSendingPoll(AccountInstance accountInstance, @NonNull PollSendParams pollSendParams, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, boolean notify, int scheduleDate, SendMessageChatArguments sendMessageChatArguments, long payStars, long monoForumPeerId, MessageSuggestionParams suggestionParams) {
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
+        }
         if (pollSendParams.mediaPack != null) {
             ArrayList<SendMessagesHelper.SendingMediaInfo> mediaInfos = new ArrayList<>();
 
@@ -12029,6 +12081,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public static void prepareSendingVideo(AccountInstance accountInstance, String videoPath, VideoEditedInfo info, String coverPath, TLRPC.Photo coverPhoto, long dialogId, MessageObject replyToMsg, MessageObject replyToTopMsg, TL_stories.StoryItem storyItem, ChatActivity.ReplyQuote quote, ArrayList<TLRPC.MessageEntity> entities, int ttl, MessageObject editingMessageObject, boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean forceDocument, boolean hasMediaSpoilers, CharSequence caption, SendMessageChatArguments sendMessageChatArguments, long effectId, long stars, long monoForumPeerId, MessageSuggestionParams suggestionParams, boolean invertMedia) {
         if (videoPath == null || videoPath.length() == 0) {
             return;
+        }
+        if (accountInstance != null) {
+            OpengramSendDelay.armComposer(accountInstance.getCurrentAccount(), dialogId, scheduleDate);
         }
         new Thread(() -> {
             final VideoEditedInfo videoEditedInfo = info != null ? info : createCompressionSettings(videoPath, 0);

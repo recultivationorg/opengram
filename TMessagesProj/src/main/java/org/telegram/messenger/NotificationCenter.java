@@ -394,6 +394,7 @@ public class NotificationCenter {
     public static final int communitySwitchedCollapsed = totalEvents++;
     public static final int messageFilterChanged = totalEvents++;
     public static final int remoteDeletionMarked = totalEvents++;
+    public static final int opengramDelayedSendStarted = totalEvents++;
     public static final int aiChatStyleUpdated = totalEvents++; // [AI-ALWAYS] args: dialogId
 
     public static boolean alreadyLogged;

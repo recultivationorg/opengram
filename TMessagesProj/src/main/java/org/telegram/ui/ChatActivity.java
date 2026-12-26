@@ -184,6 +184,7 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.OpengramContentFilter;
 import org.telegram.messenger.OpengramPreload;
+import org.telegram.messenger.OpengramSendDelay;
 import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.RichMessageLayout;
@@ -2070,7 +2071,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (ChatObject.isForum(currentChat) && !isTopic && replyingMessageObject != null) {
                 long topicId = replyingMessageObject.replyToForumTopic != null ? replyingMessageObject.replyToForumTopic.id : MessageObject.getTopicId(currentAccount, replyingMessageObject.messageOwner, true);
-                if (topicId != 0) {
+                if (topicId != 0 && !getUserConfig().delaySending) {
                     getMediaDataController().cleanDraft(dialog_id, topicId, false);
                 }
             }
@@ -2939,6 +2940,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.messagesDidLoad)
             .add(NotificationCenter.messageFilterChanged)
             .add(NotificationCenter.remoteDeletionMarked)
+            .add(NotificationCenter.opengramDelayedSendStarted)
             .add(NotificationCenter.loadingMessagesFailed)
             .add(NotificationCenter.didUpdateConnectionState)
             .add(NotificationCenter.updateInterfaces)
@@ -13545,7 +13547,7 @@ public class ChatActivity extends BaseFragment implements
             }
         }
         hideFieldPanel(false);
-        if (chatMode == 0) {
+        if (chatMode == 0 && !getUserConfig().delaySending) {
             getMediaDataController().cleanDraft(dialog_id, threadMessageId, true);
         }
     }
@@ -21653,6 +21655,22 @@ public class ChatActivity extends BaseFragment implements
     public void didReceivedNotification(int id, int account, final Object... args) {
         if (id == NotificationCenter.messageFilterChanged) {
             reloadHistoryForFilter();
+            return;
+        }
+        if (id == NotificationCenter.opengramDelayedSendStarted) {
+            if (account != currentAccount || chatActivityEnterView == null) {
+                return;
+            }
+            long startedDialogId = args != null && args.length > 0 && args[0] instanceof Long ? (Long) args[0] : 0;
+            if (startedDialogId != 0 && startedDialogId != dialog_id) {
+                return;
+            }
+            if (!OpengramSendDelay.keepComposer(currentAccount, dialog_id)) {
+                chatActivityEnterView.clearDelayedComposerIfUnchanged();
+                if (chatMode == 0 && TextUtils.isEmpty(chatActivityEnterView.getFieldText())) {
+                    getMediaDataController().cleanDraft(dialog_id, threadMessageId, true);
+                }
+            }
             return;
         }
         if (id == NotificationCenter.remoteDeletionMarked) {

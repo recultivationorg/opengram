@@ -80,7 +80,6 @@ import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.OpengramClientFingerprint;
-import org.telegram.messenger.OpengramGhostReads;
 import org.telegram.messenger.OpengramContentFilter;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SharedPrefsHelper;
@@ -763,9 +762,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         items.add(UItem.asCustomShadow(topView, 200 - 12));
 
-        items.add(SettingCell.Factory.ofCheck(25, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.msg_stories_stealth2, getString(R.string.GhostMode), getUserConfig().ghostMode).setIconScale(0.7f));
-        items.add(UItem.asShadow(null));
-
         accountNumbers.clear();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated() && currentAccount != a) {
@@ -844,6 +840,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         items.add(UItem.asShadow(null));
 
         items.add(SettingCell.Factory.ofCheck(27, IconBackgroundColors.BLUE.top, IconBackgroundColors.BLUE.bottom, R.drawable.msg_download, getString(R.string.DownloadSpeedScaling), SharedConfig.premiumDownloadLimits).setIconScale(0.83f));
+        items.add(SettingCell.Factory.of(32, IconBackgroundColors.PURPLE.top, IconBackgroundColors.PURPLE.bottom, R.drawable.msg_stories_stealth2, getString(R.string.MetadataReduction)).setIconScale(0.7f));
         items.add(SettingCell.Factory.of(30, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_delete, getString(R.string.RemoteDeletionOptions), remoteDeletionSubtitle()).setIconScale(0.7f));
         items.add(SettingCell.Factory.of(26, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.msg_secret, getString(R.string.ForceEndToEndEncryption)).setIconScale(0.7f));
         items.add(SettingCell.Factory.of(28, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_block, getString(R.string.MessageFilter), messageFilterSubtitle()).setIconScale(0.7f));
@@ -1028,28 +1025,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 presentFragment(new RoundVideoSettingsActivity());
                 break;
             }
-            case 25: {
-                if (!getUserConfig().ghostMode) {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
-                    builder.setTitle(getString(R.string.GhostMode));
-                    builder.setMessage(getString(R.string.GhostModeAlert));
-                    builder.setPositiveButton(getString(R.string.OK), (dialogInterface, i) -> {
-                        getUserConfig().ghostMode = true;
-                        getUserConfig().saveConfig(false);
-                        OpengramGhostReads.onEnabled(currentAccount);
-                        getMessagesController().goOfflineForGhost();
-                        listView.adapter.update(true);
-                    });
-                    builder.setNegativeButton(getString(R.string.Cancel), (dialogInterface, i) -> listView.adapter.update(true));
-                    showDialog(builder.create());
-                } else {
-                    getUserConfig().ghostMode = false;
-                    getUserConfig().saveConfig(false);
-                    OpengramGhostReads.clear(currentAccount);
-                    listView.adapter.update(true);
-                }
-                break;
-            }
             case 26: {
                 presentFragment(new OpengramPreloadActivity());
                 break;
@@ -1065,6 +1040,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             case 27: {
                 SharedConfig.setPremiumDownloadLimits(!SharedConfig.premiumDownloadLimits);
                 listView.adapter.update(true);
+                break;
+            }
+            case 32: {
+                presentFragment(new OpengramMetadataReductionActivity());
                 break;
             }
             case 29: {

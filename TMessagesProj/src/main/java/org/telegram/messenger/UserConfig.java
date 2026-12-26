@@ -55,6 +55,7 @@ public class UserConfig extends BaseController {
     public long migrateOffsetAccess = -1;
     public boolean filtersLoaded;
     public boolean ghostMode;
+    public boolean delaySending;
     public boolean messageFilter;
     public int messageFilterMode;
     public boolean remoteDeletion;
@@ -185,6 +186,7 @@ public class UserConfig extends BaseController {
                     editor.putInt("lastMyLocationShareTime", lastMyLocationShareTime);
                     editor.putBoolean("filtersLoaded", filtersLoaded);
                     editor.putBoolean("ghostMode", ghostMode);
+                    editor.putBoolean("delaySending", delaySending);
                     editor.putBoolean("messageFilter", messageFilter);
                     editor.putInt("messageFilterMode", messageFilterMode);
                     editor.putBoolean("remoteDeletion", remoteDeletion);
@@ -368,6 +370,7 @@ public class UserConfig extends BaseController {
                 ghostMode = SharedConfig.ghostMode;
                 preferences.edit().putBoolean("ghostMode", ghostMode).apply();
             }
+            delaySending = preferences.getBoolean("delaySending", false);
             messageFilter = preferences.getBoolean("messageFilter", false);
             messageFilterMode = preferences.getInt("messageFilterMode", 0);
             remoteDeletion = preferences.getBoolean("remoteDeletion", false);
@@ -516,6 +519,7 @@ public class UserConfig extends BaseController {
         getPreferences().edit().clear().apply();
 
         ghostMode = false;
+        delaySending = false;
         sharingMyLocationUntil = 0;
         lastMyLocationShareTime = 0;
         currentUser = null;

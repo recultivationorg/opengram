@@ -14491,6 +14491,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         long removedClientUserId = getUserConfig().getClientUserId();
         OpengramGhostReads.clear(currentAccount);
+        OpengramSendDelay.discard(currentAccount);
         OpengramSecureChannel.onAccountRemoved(removedClientUserId);
         getUserConfig().clearConfig();
         FeedReports.loggedOut(currentAccount);

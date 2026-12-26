@@ -3327,7 +3327,10 @@
     <string name="StopDownload">Stop downloading</string>
     <string name="SaveToGallery">Save to gallery</string>
     <string name="GhostMode">Ghost mode</string>
-    <string name="ForceEndToEndEncryption">Force end-to-end encryption</string>
+    <string name="ForceEndToEndEncryption">Force outbound E2EE</string>
+    <string name="MetadataReduction">Metadata Reduction</string>
+    <string name="DelaySendingMessages">Delay sending messages</string>
+    <string name="DelaySendingMessagesInfo">This delays sending a message locally by a random 5 to 15 seconds, to reduce timing attacks on Telegram\'s side.</string>
     <string name="ForceEndToEndForNewChats">Use for new chats</string>
     <string name="ForceEndToEndEncryptionInfo">This option protects from interception by Telegram by opening new chats as secret chats.</string>
     <string name="ForceEndToEndForAllChats">Use for all chats</string>
@@ -3343,8 +3346,8 @@
     <string name="DownloadSpeedScalingInfo">Downloads use the same limits as a Premium account.</string>
     <string name="ViewAsGhost">View as a ghost</string>
     <string name="GhostModeAlert">Ghost mode cannot cover sending messages, subscribing to channels, posting stories, and other interactions that involve servers.</string>
-    <string name="MessageFilter">Opengram Content Filter</string>
-    <string name="RemoteDeletionOptions">Remote content deletion options</string>
+    <string name="MessageFilter">Content Filter</string>
+    <string name="RemoteDeletionOptions">Anti-Recall</string>
     <string name="RemoteDeletion">Disable remote deletion</string>
     <string name="RemoteDeletionInfo">While this is on, a deletion request from Telegram leaves the message on this device and marks it with a trash icon.</string>
     <string name="RemoteDeletionExport">Export deleted messages</string>
